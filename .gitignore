@@ -1,0 +1,53 @@
+# ============================================================================
+# Python Sanal Ortam, Önbellek ve Ortam Değişkenleri
+# ============================================================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyo
+*.pyd
+.Python
+venv/
+.venv/
+ENV/
+env/
+.env
+.env.*
+
+# ============================================================================
+# Büyük Ham ve İşlenmiş Video Dosyaları (GitHub 100 MB Dosya Sınırı Koruması)
+# ============================================================================
+downloads/*.mp4
+downloads/*.avi
+downloads/*.mov
+islenmis_*.mp4
+
+# ============================================================================
+# Geçici Dosyalar, Günlükler ve IDE/İşletim Sistemi Kalıntıları
+# ============================================================================
+*.tmp
+*.bak
+*.log
+*.swp
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# ============================================================================
+# GitHub Vitrin Projesi İçin Bilerek Takip Edilen (Hariç Tutulmayan) Dosyalar:
+# - antrenman_analiz.db
+# - spor_algilama_zaman_serisi_analizi.png
+# - schema_3nf.sql
+# - *.py (kas_analiz_sistemi.py, kas_analiz_arayuzu.py, plot_analysis_dashboard.py)
+# - requirements.txt, Baslat.bat, GitHub_Yukle.bat
+# - README.md, GITHUB_YUKLEME_REHBERI.md
+# ============================================================================
+!antrenman_analiz.db
+!spor_algilama_zaman_serisi_analizi.png
+!schema_3nf.sql
+!requirements.txt
+!Baslat.bat
+!GitHub_Yukle.bat
+!README.md
+!GITHUB_YUKLEME_REHBERI.md
