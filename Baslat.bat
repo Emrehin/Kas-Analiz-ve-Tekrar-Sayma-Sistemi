@@ -1,8 +1,13 @@
 @echo off
 chcp 65001 >nul
-title Kas Analiz ve Tekrar Sayma Sistemi - Emre Durak (232511049)
-if exist venv\Scripts\activate.bat (
-    call venv\Scripts\activate.bat
+cd /d "%~dp0"
+title Kas Analiz ve Tekrar Sayma Sistemi v4.0 - Emre Durak (232511049)
+
+if exist "%~dp0venv\Scripts\python.exe" (
+    "%~dp0venv\Scripts\python.exe" "%~dp0kas_analiz_arayuzu.py"
+) else if exist "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" (
+    "%LOCALAPPDATA%\Programs\Python\Python313\python.exe" "%~dp0kas_analiz_arayuzu.py"
+) else (
+    python "%~dp0kas_analiz_arayuzu.py"
 )
-python kas_analiz_arayuzu.py
-pause
+if errorlevel 1 pause
