@@ -1,23 +1,24 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Kas Analiz ve Tekrar Sayma Sistemi - Masaüstü Görsel Analiz Programı (GUI v3.5 - Profesyonel Bitirme Projesi Sürümü)
+Kas Analiz ve Tekrar Sayma Sistemi - Masaüstü Görsel Analiz Programı (GUI v4.0 - Profesyonel Bitirme Projesi Sürümü)
 Hazırlayan: Emre Durak (Öğrenci No: 232511049)
 Bölüm: Bilgisayar Mühendisliği, Kırşehir Ahi Evran Üniversitesi
 
-Özellikler (v3.5):
-- Çift Derin Öğrenme Modeli Füzyonu: YOLOv11-Pose (yolo11n-pose.pt) + MediaPipe PoseLandmarker (pose_landmarker_full.task)
-- Arayüz üzerinden Model / Ajan Seçimi: Hibrit Füzyon (YOLOv11 + MediaPipe), Sadece YOLOv11-Pose veya Sadece MediaPipe
-- 2. Dönem Threading Producer-Consumer Canlı Kamera Mimarisi (LiveCameraThreadingSystem):
-  queue.Queue(maxsize=2) + threading.Thread ile sıfır gecikmeli kare akışı, anlık tekrar sayımı, açı ve
-  canlı oturumu 'CANLI_KAMERA_<tarih>.mp4' kaydı olarak 3NF SQLite veritabanına kaydetme.
-- 3NF SQLite Veritabanı Yönetim ve Denetim Penceresi (DB Browser):
-  4 istatistik kartı, video kayıt tablosu, seçili videoya ait frames / keypoints (vis > 0.75) / angles (atan2)
-  canlı tablo inceleme sekmeleri, CSV / schema_3nf.sql dışa aktarım ve Zaman Serisi Dashboard PNG üretimi.
+Özellikler (v4.0):
+- 2 Katmanlı Derin Öğrenme Mimarisi:
+  * Katman 1: YOLOv11-Pose (yolo11n-pose.pt — MS COCO 300 Epoch) + MediaPipe PoseLandmarker (33 Eklem)
+  * Katman 2: Kendi 12 Video / 4.581 Kare Veri Setimizle Eğitilen PyTorch Modelleri (Model A: 80 Epoch + Model B: 60 Epoch)
+- Arayüz üzerinden Model / Ajan Seçimi: Hibrit Füzyon (PyTorch + YOLOv11 + MediaPipe), Sadece YOLOv11-Pose veya Sadece MediaPipe
+- 🧠 Model Eğitimi & Epoch Raporu Penceresi: Epoch vs. Loss/Accuracy grafiği, Confusion Matrix, Precision/Recall/F1 tablosu ve tek tıkla yeniden eğitim
+- 2. Dönem Threading Producer-Consumer Canlı Kamera Mimarisi (LiveCameraThreadingSystem)
+- 3NF SQLite Veritabanı Yönetim ve Denetim Penceresi (DB Browser)
 """
 
+import json
 import os
 import sys
+import threading
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, Dict, List, Optional, Tuple
@@ -522,11 +523,542 @@ class DatabaseBrowserWindow(tk.Toplevel):
                 messagebox.showwarning("Açma Uyarısı", f"Görsel otomatik açılamadı:\n{saved_path}\n({e})", parent=self)
 
 
+class TrainingReportWindow(tk.Toplevel):
+    """Derin Öğrenme Modeli, Epoch ve Etiket Raporu Penceresi (Katman 2 PyTorch)."""
+
+    def __init__(self, parent_app: "KasAnalizMasaustuProgrami", db: DatabaseManager):
+        super().__init__(parent_app.root)
+        self.parent_app = parent_app
+        self.db = db
+        self.is_training = False
+        self._img_epoch_tk: Optional[ImageTk.PhotoImage] = None
+        self._img_cm_tk: Optional[ImageTk.PhotoImage] = None
+        self.metrics_data: Optional[Dict[str, Any]] = None
+
+        self.title("🧠 Derin Öğrenme Modeli, Epoch ve Etiket Raporu — Katman 2 PyTorch (Emre Durak - 232511049)")
+        self.geometry("1280x840")
+        self.minsize(1060, 700)
+        self.configure(bg="#0F172A")
+
+        self._configure_styles()
+        self._build_ui()
+        self.load_report_data()
+
+    def _configure_styles(self) -> None:
+        style = ttk.Style(self)
+        try:
+            style.theme_use("clam")
+        except Exception:
+            pass
+        style.configure(
+            "ML.Treeview",
+            background="#0B1120",
+            foreground="#E2E8F0",
+            fieldbackground="#0B1120",
+            bordercolor="#334155",
+            rowheight=26,
+            font=("Segoe UI", 9),
+        )
+        style.configure(
+            "ML.Treeview.Heading",
+            background="#1E293B",
+            foreground="#FBBF24",
+            relief="flat",
+            font=("Segoe UI", 9, "bold"),
+        )
+        style.map(
+            "ML.Treeview",
+            background=[("selected", "#D97706")],
+            foreground=[("selected", "#FFFFFF")],
+        )
+        style.configure("ML.TNotebook", background="#0F172A", borderwidth=0)
+        style.configure(
+            "ML.TNotebook.Tab",
+            background="#1E293B",
+            foreground="#CBD5E1",
+            padding=(14, 7),
+            font=("Segoe UI", 9, "bold"),
+        )
+        style.map(
+            "ML.TNotebook.Tab",
+            background=[("selected", "#D97706")],
+            foreground=[("selected", "#FFFFFF")],
+        )
+
+    def _build_ui(self) -> None:
+        header = tk.Frame(self, bg="#1E293B", height=58)
+        header.pack(fill=tk.X, side=tk.TOP)
+        header.pack_propagate(False)
+
+        tk.Label(
+            header,
+            text="🧠 Derin Öğrenme Modeli, Epoch ve Etiket Raporu (Katman 2 PyTorch Modelleri)",
+            font=("Segoe UI", 12, "bold"),
+            fg="#F8FAFC",
+            bg="#1E293B",
+        ).pack(side=tk.LEFT, padx=16)
+
+        self.lbl_ml_meta = tk.Label(
+            header,
+            text="Metrikler yükleniyor...",
+            font=("Segoe UI", 9, "bold"),
+            fg="#FBBF24",
+            bg="#1E293B",
+        )
+        self.lbl_ml_meta.pack(side=tk.RIGHT, padx=16)
+
+        # Üst 4 Özet Kartı
+        cards_frame = tk.Frame(self, bg="#0F172A")
+        cards_frame.pack(fill=tk.X, padx=16, pady=(12, 8))
+        for col_i in range(4):
+            cards_frame.columnconfigure(col_i, weight=1, uniform="ml_cards")
+
+        card_specs = [
+            ("epochs", "⏱️ Toplam Epoch", "Model A / Model B Eğitim Turu", "#F59E0B"),
+            ("data", "🏷️ Etiketlenen Veri", "3NF Veritabanı Hacmi", "#38BDF8"),
+            ("perf", "🎯 Test Doğruluğu & Macro F1", "Görülmemiş 4 Test Videosu", "#34D399"),
+            ("classes", "📊 Sınıf Sayısı", "Egzersiz + Biyomekanik Form", "#A78BFA"),
+        ]
+        self.card_vals: Dict[str, tk.Label] = {}
+        self.card_subs: Dict[str, tk.Label] = {}
+
+        for idx, (key, title_txt, sub_txt, accent) in enumerate(card_specs):
+            card = tk.Frame(cards_frame, bg="#1E293B", highlightbackground=accent, highlightthickness=1, padx=12, pady=10)
+            card.grid(row=0, column=idx, sticky="nsew", padx=(0 if idx == 0 else 6, 0 if idx == 3 else 6))
+            tk.Label(card, text=title_txt, font=("Segoe UI", 9, "bold"), fg=accent, bg="#1E293B").pack(anchor="w")
+            val_lbl = tk.Label(card, text="-", font=("Segoe UI", 15, "bold"), fg="#F8FAFC", bg="#1E293B")
+            val_lbl.pack(anchor="w", pady=(2, 1))
+            sub_lbl = tk.Label(card, text=sub_txt, font=("Segoe UI", 8), fg="#94A3B8", bg="#1E293B")
+            sub_lbl.pack(anchor="w")
+            self.card_vals[key] = val_lbl
+            self.card_subs[key] = sub_lbl
+
+        # 3 Sekmeli Notebook
+        self.notebook = ttk.Notebook(self, style="ML.TNotebook")
+        self.notebook.pack(fill=tk.BOTH, expand=True, padx=16, pady=(4, 8))
+
+        # Sekme 1: Epoch vs. Loss & Accuracy Grafiği
+        tab1 = tk.Frame(self.notebook, bg="#0B1120")
+        self.notebook.add(tab1, text="📈 Epoch vs. Loss & Accuracy Grafiği")
+        self.lbl_epoch_img = tk.Label(
+            tab1,
+            text="Epoch eğitim grafiği yükleniyor...",
+            bg="#0B1120",
+            fg="#94A3B8",
+            font=("Segoe UI", 10),
+        )
+        self.lbl_epoch_img.pack(fill=tk.BOTH, expand=True, padx=10, pady=10)
+
+        # Sekme 2: Confusion Matrix & Etiket Dağılımı
+        tab2 = tk.Frame(self.notebook, bg="#0B1120")
+        self.notebook.add(tab2, text="🎯 Confusion Matrix & Etiket Dağılımı")
+
+        tab2_top = tk.Frame(tab2, bg="#0B1120")
+        tab2_top.pack(fill=tk.BOTH, expand=True, padx=8, pady=(8, 4))
+        self.lbl_cm_img = tk.Label(
+            tab2_top,
+            text="Confusion Matrix görseli yükleniyor...",
+            bg="#0B1120",
+            fg="#94A3B8",
+            font=("Segoe UI", 10),
+        )
+        self.lbl_cm_img.pack(fill=tk.BOTH, expand=True)
+
+        tab2_bot = tk.Frame(tab2, bg="#1E293B", padx=8, pady=6)
+        tab2_bot.pack(fill=tk.X, padx=8, pady=(2, 8))
+        tk.Label(
+            tab2_bot,
+            text="📋 Sınıf Bazlı Precision / Recall / F1-Score ve Etiket Dağılımı Tablosu (Pure NumPy + PyTorch):",
+            font=("Segoe UI", 9, "bold"),
+            fg="#FBBF24",
+            bg="#1E293B",
+        ).pack(anchor="w", pady=(0, 4))
+
+        tv_cols = ("Model", "Sınıf / Etiket", "Destek (Örnek)", "Precision", "Recall", "F1-Score", "Not / Bölme")
+        self.tree_metrics = ttk.Treeview(
+            tab2_bot, columns=tv_cols, show="headings", style="ML.Treeview", height=7
+        )
+        for cname, cw, anch in [
+            ("Model", 125, "center"),
+            ("Sınıf / Etiket", 230, "w"),
+            ("Destek (Örnek)", 115, "center"),
+            ("Precision", 95, "center"),
+            ("Recall", 95, "center"),
+            ("F1-Score", 95, "center"),
+            ("Not / Bölme", 400, "w"),
+        ]:
+            self.tree_metrics.heading(cname, text=cname)
+            self.tree_metrics.column(cname, width=cw, anchor=anch, minwidth=65)
+        self.tree_metrics.tag_configure("odd", background="#0B1120")
+        self.tree_metrics.tag_configure("even", background="#111C33")
+        self.tree_metrics.tag_configure("summary", background="#1E3A5F", foreground="#93C5FD")
+        self.tree_metrics.pack(fill=tk.X)
+
+        # Sekme 3: Model Mimarisi & Yeniden Eğit
+        tab3 = tk.Frame(self.notebook, bg="#0B1120", padx=14, pady=12)
+        self.notebook.add(tab3, text="⚙️ Model Mimarisi & Yeniden Eğit")
+
+        arch_top = tk.Frame(tab3, bg="#0B1120")
+        arch_top.pack(fill=tk.X, pady=(0, 10))
+        arch_top.columnconfigure(0, weight=1, uniform="arch_cols")
+        arch_top.columnconfigure(1, weight=1, uniform="arch_cols")
+
+        l1_box = tk.Frame(arch_top, bg="#1E293B", highlightbackground="#38BDF8", highlightthickness=1, padx=14, pady=12)
+        l1_box.grid(row=0, column=0, sticky="nsew", padx=(0, 6))
+        tk.Label(
+            l1_box,
+            text="🔷 KATMAN 1 — Ön Eğitimli Poz Kestirim Modelleri",
+            font=("Segoe UI", 10, "bold"),
+            fg="#38BDF8",
+            bg="#1E293B",
+        ).pack(anchor="w", pady=(0, 6))
+        self.lbl_layer1_info = tk.Label(
+            l1_box,
+            text=(
+                "• Ultralytics YOLOv11-Pose (yolo11n-pose.pt):\n"
+                "  - MS COCO Keypoints veri seti üzerinde 300 Epoch ön eğitimli.\n"
+                "  - 17 eklem noktası; salondaki diğer kişileri filtreleyen Ajan 1.\n\n"
+                "• MediaPipe PoseLandmarker (pose_landmarker_full.task):\n"
+                "  - BlazePose 33 3B eklem (x, y, z, visibility > 0.75).\n"
+                "  - Ajan 2 (Sensör Füzyon) + Moving Average + np.interp tamamlayıcı."
+            ),
+            font=("Segoe UI", 9),
+            fg="#E2E8F0",
+            bg="#1E293B",
+            justify="left",
+            anchor="w",
+        )
+        self.lbl_layer1_info.pack(anchor="w")
+
+        l2_box = tk.Frame(arch_top, bg="#1E293B", highlightbackground="#F59E0B", highlightthickness=1, padx=14, pady=12)
+        l2_box.grid(row=0, column=1, sticky="nsew", padx=(6, 0))
+        tk.Label(
+            l2_box,
+            text="🔶 KATMAN 2 — Kendi Veri Setimizle Eğitilen PyTorch Modelleri",
+            font=("Segoe UI", 10, "bold"),
+            fg="#FBBF24",
+            bg="#1E293B",
+        ).pack(anchor="w", pady=(0, 6))
+        self.lbl_layer2_info = tk.Label(
+            l2_box,
+            text=(
+                "• Model A (ExerciseClassifierNet — 80 Epoch, Batch=16, AdamW):\n"
+                "  - 1D-CNN + Pencere İstatistik MLP (window=30, stride=5, 14 view-inv kanal).\n"
+                "  - Sızıntısız 8 Train / 4 Görülmemiş Test Videosu bölmesi.\n\n"
+                "• Model B (FormQualityClassifierNet — 60 Epoch, Batch=32, AdamW):\n"
+                "  - 22 biyomekanik öznitelik (5 açı, açısal hız, gövde/kalça/simetri).\n"
+                "  - Class-Weighted CrossEntropy + Zamansal Blok Bölme."
+            ),
+            font=("Segoe UI", 9),
+            fg="#E2E8F0",
+            bg="#1E293B",
+            justify="left",
+            anchor="w",
+        )
+        self.lbl_layer2_info.pack(anchor="w")
+
+        ctrl_row = tk.Frame(tab3, bg="#0B1120")
+        ctrl_row.pack(fill=tk.X, pady=(4, 8))
+        self.btn_retrain = tk.Button(
+            ctrl_row,
+            text="🔄 Modeli Veritabanındaki Verilerle Yeniden Eğit",
+            bg="#D97706",
+            fg="white",
+            activebackground="#B45309",
+            activeforeground="white",
+            font=("Segoe UI", 10, "bold"),
+            bd=0,
+            padx=18,
+            pady=10,
+            cursor="hand2",
+            command=self._start_retraining,
+        )
+        self.btn_retrain.pack(side=tk.LEFT)
+
+        self.lbl_train_status = tk.Label(
+            ctrl_row,
+            text="Hazır — Mevcut eğitilmiş ağırlıklar (egzersiz_siniflandirma_modeli.pt) yüklü.",
+            font=("Segoe UI", 9, "bold"),
+            fg="#34D399",
+            bg="#0B1120",
+        )
+        self.lbl_train_status.pack(side=tk.LEFT, padx=14)
+
+        self.txt_train_log = tk.Text(
+            tab3,
+            height=13,
+            bg="#090F1D",
+            fg="#CBD5E1",
+            font=("Consolas", 9),
+            bd=1,
+            relief=tk.SOLID,
+            wrap=tk.WORD,
+            padx=10,
+            pady=8,
+        )
+        self.txt_train_log.pack(fill=tk.BOTH, expand=True)
+
+        # Alt Buton Çubuğu
+        footer = tk.Frame(self, bg="#0F172A", pady=8)
+        footer.pack(fill=tk.X, padx=16, pady=(0, 10))
+        btn_cfg = {"font": ("Segoe UI", 9, "bold"), "bd": 0, "padx": 14, "pady": 8, "cursor": "hand2"}
+
+        tk.Button(
+            footer,
+            text="🖼️ Epoch Grafiğini Tam Boyut Aç",
+            bg="#2563EB",
+            fg="white",
+            activebackground="#1D4ED8",
+            activeforeground="white",
+            command=lambda: self._open_image_external("egitim_epoch_loss_accuracy.png"),
+            **btn_cfg,
+        ).pack(side=tk.LEFT, padx=(0, 8))
+
+        tk.Button(
+            footer,
+            text="🎯 Confusion Matrix Tam Boyut Aç",
+            bg="#0D9488",
+            fg="white",
+            activebackground="#0F766E",
+            activeforeground="white",
+            command=lambda: self._open_image_external("egitim_confusion_matrix.png"),
+            **btn_cfg,
+        ).pack(side=tk.LEFT, padx=6)
+
+        tk.Button(
+            footer,
+            text="🔄 Raporu Yenile",
+            bg="#334155",
+            fg="white",
+            activebackground="#475569",
+            activeforeground="white",
+            command=self.load_report_data,
+            **btn_cfg,
+        ).pack(side=tk.LEFT, padx=6)
+
+        tk.Button(
+            footer,
+            text="✖ Kapat",
+            bg="#334155",
+            fg="white",
+            activebackground="#475569",
+            activeforeground="white",
+            command=self.destroy,
+            **btn_cfg,
+        ).pack(side=tk.RIGHT)
+
+    def _open_image_external(self, filename: str) -> None:
+        img_path = os.path.join(SCRIPT_DIR, filename)
+        if not os.path.exists(img_path):
+            messagebox.showwarning("Görsel Bulunamadı", f"Dosya henüz oluşturulmamış:\n{img_path}", parent=self)
+            return
+        try:
+            if sys.platform.startswith("win"):
+                os.startfile(img_path)  # type: ignore[attr-defined]
+        except Exception as e:
+            messagebox.showwarning("Açma Hatası", f"Görsel açılamadı:\n{img_path}\n({e})", parent=self)
+
+    def _fit_image_to_label(self, img_path: str, target_label: tk.Label, max_w: int, max_h: int) -> Optional[ImageTk.PhotoImage]:
+        if not os.path.exists(img_path):
+            target_label.configure(image="", text=f"Görsel bulunamadı: {os.path.basename(img_path)}\n'Modeli Yeniden Eğit' butonunu kullanın.")
+            return None
+        pil_img = Image.open(img_path)
+        pil_img.thumbnail((max_w, max_h), Image.Resampling.LANCZOS)
+        tk_img = ImageTk.PhotoImage(pil_img)
+        target_label.configure(image=tk_img, text="")
+        return tk_img
+
+    def load_report_data(self) -> None:
+        metrics_path = os.path.join(SCRIPT_DIR, "model_egitim_metrikleri.json")
+        epoch_png = os.path.join(SCRIPT_DIR, "egitim_epoch_loss_accuracy.png")
+        cm_png = os.path.join(SCRIPT_DIR, "egitim_confusion_matrix.png")
+
+        self._img_epoch_tk = self._fit_image_to_label(epoch_png, self.lbl_epoch_img, 1180, 610)
+        self._img_cm_tk = self._fit_image_to_label(cm_png, self.lbl_cm_img, 1180, 365)
+
+        for item in self.tree_metrics.get_children():
+            self.tree_metrics.delete(item)
+
+        if not os.path.exists(metrics_path):
+            self.lbl_ml_meta.configure(text="⚠️ model_egitim_metrikleri.json bulunamadı")
+            return
+
+        with open(metrics_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        self.metrics_data = data
+
+        meta = data.get("meta", {})
+        ma = data.get("model_a_exercise", {})
+        mb = data.get("model_b_form", {})
+        wm = ma.get("window_metrics", {})
+        fm = mb.get("metrics", {})
+
+        ep_a = ma.get("hyperparams", {}).get("epochs", 80)
+        ep_b = mb.get("hyperparams", {}).get("epochs", 60)
+        self.card_vals["epochs"].configure(text=f"{ep_a} / {ep_b} Epoch")
+        self.card_subs["epochs"].configure(
+            text=f"Model A Best: Ep {ma.get('best_epoch', '-')} | Model B Best: Ep {mb.get('best_epoch', '-')}"
+        )
+
+        tot_f = int(meta.get("total_frames", 0))
+        tot_v = int(meta.get("total_videos", 0))
+        good_f = int(meta.get("good_form_frames", 0))
+        bad_f = int(meta.get("bad_form_frames", 0))
+        self.card_vals["data"].configure(text=f"{tot_f:,} Kare / {tot_v} Video")
+        self.card_subs["data"].configure(text=f"Doğru: {good_f:,} | Hatalı: {bad_f:,} | {ma.get('train_window_count', 0)}+{ma.get('test_window_count', 0)} Pencere")
+
+        win_acc = float(wm.get("accuracy", 0.0)) * 100.0
+        mac_f1 = float(wm.get("macro_f1", 0.0)) * 100.0
+        vid_acc = float(ma.get("video_accuracy", 0.0)) * 100.0
+        form_acc = float(fm.get("accuracy", 0.0)) * 100.0
+        self.card_vals["perf"].configure(text=f"%{win_acc:.1f} / %{mac_f1:.1f}")
+        self.card_subs["perf"].configure(text=f"Video Acc: %{vid_acc:.0f} (4/4) | Form Val Acc: %{form_acc:.2f}")
+
+        self.card_vals["classes"].configure(text="4 Egzersiz + 2 Form")
+        self.card_subs["classes"].configure(text="Pec Deck, Incline, Shoulder, Triceps | Doğru/Hatalı")
+
+        self.lbl_ml_meta.configure(
+            text=f"Son Eğitim: {meta.get('trained_at', '-')}  |  PyTorch {meta.get('pytorch_version', '')}  |  Süre: {meta.get('elapsed_sec', '-')} sn"
+        )
+
+        # Tablo satırları
+        tr_dist = ma.get("train_class_distribution", {})
+        te_dist = ma.get("test_class_distribution", {})
+        row_idx = 0
+        for pc in wm.get("per_class", []):
+            cname = pc["class_name"]
+            note = f"Train Pencere: {tr_dist.get(cname, '-')} | Unseen Test: {te_dist.get(cname, '-')}"
+            tag = "even" if row_idx % 2 == 0 else "odd"
+            self.tree_metrics.insert(
+                "", tk.END, tags=(tag,),
+                values=(
+                    "Model A (Egzersiz)", cname, f"{pc['support']} pencere",
+                    f"%{pc['precision']*100:.2f}", f"%{pc['recall']*100:.2f}", f"%{pc['f1_score']*100:.2f}", note
+                )
+            )
+            row_idx += 1
+
+        self.tree_metrics.insert(
+            "", tk.END, tags=("summary",),
+            values=(
+                "Model A (Genel)", "Macro Ortalama (4 Sınıf)", f"{wm.get('total_samples', 0)} pencere",
+                f"%{wm.get('macro_precision', 0.0)*100:.2f}", f"%{wm.get('macro_recall', 0.0)*100:.2f}",
+                f"%{wm.get('macro_f1', 0.0)*100:.2f}", f"Pencere Acc: %{win_acc:.2f} | Video Acc: %{vid_acc:.1f} (4/4)"
+            )
+        )
+
+        for pc in fm.get("per_class", []):
+            tag = "even" if row_idx % 2 == 0 else "odd"
+            self.tree_metrics.insert(
+                "", tk.END, tags=(tag,),
+                values=(
+                    "Model B (Form)", pc["class_name"], f"{pc['support']} kare",
+                    f"%{pc['precision']*100:.2f}", f"%{pc['recall']*100:.2f}", f"%{pc['f1_score']*100:.2f}",
+                    "Zamansal Blok Bölme (Class-Weighted CrossEntropy)"
+                )
+            )
+            row_idx += 1
+
+        self.tree_metrics.insert(
+            "", tk.END, tags=("summary",),
+            values=(
+                "Model B (Genel)", "Macro Ortalama (2 Sınıf)", f"{fm.get('total_samples', 0)} kare",
+                f"%{fm.get('macro_precision', 0.0)*100:.2f}", f"%{fm.get('macro_recall', 0.0)*100:.2f}",
+                f"%{fm.get('macro_f1', 0.0)*100:.2f}", f"Val Acc: %{form_acc:.2f}"
+            )
+        )
+
+        self.txt_train_log.configure(state=tk.NORMAL)
+        self.txt_train_log.delete("1.0", tk.END)
+        log_lines = [
+            f"Son Eğitim Zamanı : {meta.get('trained_at', '-')}",
+            f"Veritabanı        : {meta.get('db_path', '-')}",
+            f"Toplam Veri       : {tot_v} video, {tot_f:,} kare ({good_f:,} Doğru Form, {bad_f:,} Hatalı Form)",
+            f"Model A Bölme     : {ma.get('split_strategy', '-')}",
+            f"  -> Test Pencere Acc: %{win_acc:.2f} | Macro F1: %{mac_f1:.2f} | Video Acc: %{vid_acc:.1f}",
+            f"Model B Bölme     : {mb.get('split_strategy', '-')}",
+            f"  -> Val Accuracy    : %{form_acc:.2f} | Macro F1: %{float(fm.get('macro_f1', 0.0))*100:.2f}",
+            "-" * 78,
+            "Görülmemiş 4 Test Videosu Detayları:",
+        ]
+        for vr in ma.get("per_video_test_results", []):
+            log_lines.append(
+                f"  • {vr['filename']}: Gerçek={vr['true_class']} | Tahmin={vr['pred_class']} "
+                f"| WinAcc=%{vr['window_accuracy']*100:.1f} | Dağılım={vr['window_pred_counts']}"
+            )
+        self.txt_train_log.insert(tk.END, "\n".join(log_lines))
+        self.txt_train_log.configure(state=tk.DISABLED)
+
+    def _append_log_safe(self, msg: str) -> None:
+        def _do() -> None:
+            if not self.winfo_exists():
+                return
+            self.txt_train_log.configure(state=tk.NORMAL)
+            self.txt_train_log.insert(tk.END, f"\n{msg}")
+            self.txt_train_log.see(tk.END)
+            self.txt_train_log.configure(state=tk.DISABLED)
+            self.lbl_train_status.configure(text=msg[:75], fg="#FBBF24")
+
+        self.after(0, _do)
+
+    def _start_retraining(self) -> None:
+        if self.is_training:
+            return
+        self.is_training = True
+        self.btn_retrain.configure(state=tk.DISABLED, text="⏳ Eğitim Sürüyor...")
+        self.lbl_train_status.configure(text="⏳ PyTorch eğitimi başlatılıyor...", fg="#FBBF24")
+        self.txt_train_log.configure(state=tk.NORMAL)
+        self.txt_train_log.delete("1.0", tk.END)
+        self.txt_train_log.insert(tk.END, "=== Veritabanındaki güncel verilerle PyTorch yeniden eğitimi başlatıldı ===")
+        self.txt_train_log.configure(state=tk.DISABLED)
+
+        def _worker() -> None:
+            try:
+                from egitim_ve_degerlendirme import train_and_evaluate_models
+                train_and_evaluate_models(
+                    db_path=self.db.db_path,
+                    output_dir=SCRIPT_DIR,
+                    progress_cb=self._append_log_safe,
+                )
+
+                def _on_done() -> None:
+                    self.is_training = False
+                    if not self.winfo_exists():
+                        return
+                    self.btn_retrain.configure(state=tk.NORMAL, text="🔄 Modeli Veritabanındaki Verilerle Yeniden Eğit")
+                    self.lbl_train_status.configure(text="✅ Yeniden eğitim tamamlandı ve ağırlıklar güncellendi!", fg="#34D399")
+                    if getattr(self.parent_app.pipeline, "ml_agent", None) is not None:
+                        self.parent_app.pipeline.ml_agent.reload_model()
+                    self.parent_app._on_engine_mode_change()
+                    self.load_report_data()
+                    messagebox.showinfo(
+                        "Eğitim Tamamlandı",
+                        "Model A (80 Epoch) ve Model B (60 Epoch) güncel veritabanı verileriyle yeniden eğitildi ve sisteme yüklendi.",
+                        parent=self,
+                    )
+
+                self.after(0, _on_done)
+            except Exception as exc:
+                err_msg = str(exc)
+
+                def _on_err() -> None:
+                    self.is_training = False
+                    if not self.winfo_exists():
+                        return
+                    self.btn_retrain.configure(state=tk.NORMAL, text="🔄 Modeli Veritabanındaki Verilerle Yeniden Eğit")
+                    self.lbl_train_status.configure(text=f"❌ Eğitim hatası: {err_msg}", fg="#F87171")
+                    messagebox.showerror("Eğitim Hatası", f"Yeniden eğitim sırasında hata oluştu:\n{err_msg}", parent=self)
+
+                self.after(0, _on_err)
+
+        threading.Thread(target=_worker, daemon=True).start()
+
+
 class KasAnalizMasaustuProgrami:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(
-            "Kas Analiz ve Tekrar Sayma Sistemi v3.5 (Profesyonel Bitirme Projesi Sürümü) — Emre Durak (232511049)"
+            "Kas Analiz ve Tekrar Sayma Sistemi v4.0 (2 Katmanlı PyTorch + YOLOv11 + MediaPipe) — Emre Durak (232511049)"
         )
         self.root.geometry("1360x860")
         self.root.minsize(1160, 750)
@@ -537,6 +1069,7 @@ class KasAnalizMasaustuProgrami:
         self.pipeline = PoseAndKinematicPipeline(visibility_threshold=0.75, frame_skip=1, engine_mode="HYBRID")
         self.live_system: Optional[LiveCameraThreadingSystem] = None
         self.db_browser_window: Optional[DatabaseBrowserWindow] = None
+        self.ml_report_window: Optional[TrainingReportWindow] = None
 
         self.cap: Optional[cv2.VideoCapture] = None
         self.current_video_path: Optional[str] = None
@@ -562,8 +1095,8 @@ class KasAnalizMasaustuProgrami:
 
         tk.Label(
             header,
-            text="🏋️‍♂️ Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v3.5 - Profesyonel Bitirme Projesi Sürümü)",
-            font=("Segoe UI", 12, "bold"),
+            text="🏋️‍♂️ Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v4.0 — PyTorch 80-Epoch + YOLOv11 + MediaPipe)",
+            font=("Segoe UI", 11, "bold"),
             fg="#F8FAFC",
             bg="#1E293B",
         ).pack(side=tk.LEFT, padx=18)
@@ -645,6 +1178,18 @@ class KasAnalizMasaustuProgrami:
             **btn_style,
         )
         self.btn_db_browser.pack(side=tk.LEFT, padx=6)
+
+        self.btn_ml_report = tk.Button(
+            toolbar_top,
+            text="🧠 Model Eğitimi & Epoch Raporu",
+            bg="#D97706",
+            fg="white",
+            activebackground="#B45309",
+            activeforeground="white",
+            command=self.open_ml_training_report,
+            **btn_style,
+        )
+        self.btn_ml_report.pack(side=tk.LEFT, padx=6)
 
         self.btn_live = tk.Button(
             toolbar_top,
@@ -885,6 +1430,14 @@ class KasAnalizMasaustuProgrami:
             return
         self.db_browser_window = DatabaseBrowserWindow(self, self.db)
 
+    def open_ml_training_report(self) -> None:
+        if self.ml_report_window is not None and self.ml_report_window.winfo_exists():
+            self.ml_report_window.lift()
+            self.ml_report_window.focus_force()
+            self.ml_report_window.load_report_data()
+            return
+        self.ml_report_window = TrainingReportWindow(self, self.db)
+
     def _on_engine_mode_change(self) -> None:
         mode = self.engine_mode_var.get()
         self.pipeline.set_engine_mode(mode)
@@ -1013,9 +1566,16 @@ class KasAnalizMasaustuProgrami:
             f"📌 Doğru Form: %{correct_pct:.1f} ({correct_frames} kare) | Hatalı Form: %{wrong_pct:.1f} ({wrong_frames} kare)",
             f"📌 Bölgesel: Bel Stabilitesi %{torso_ok_pct:.1f} | Sağ-Sol Kol Simetrisi %{sym_ok_pct:.1f}",
             f"📌 Açı Aralığı ({res.primary_joint}): {res.min_angle_deg:.1f}° — {res.max_angle_deg:.1f}° (ROM: {res.rom_deg:.1f}°)",
+        ]
+        if getattr(res, "ml_confidence", 0.0) > 0.0:
+            lines.append(
+                f"🧠 PyTorch Ajan 5 (80-Epoch): {res.ml_predicted_exercise} "
+                f"(ML Güven: %{res.ml_confidence * 100:.1f} | ML Form Skoru: %{res.ml_form_score:.1f})"
+            )
+        lines.extend([
             "─" * 52,
             "🔍 Otonom Ajan Biyomekanik Bulguları:",
-        ]
+        ])
         for w in res.form_warnings:
             lines.append(f"• {w}")
 

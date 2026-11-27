@@ -82,8 +82,35 @@ try:
 except Exception:
     MP_MODE = "NONE"
 
+TORCH_AVAILABLE = False
+torch = None  # type: ignore
+nn = None  # type: ignore
+try:
+    import torch as _torch
+    import torch.nn as _nn
+    torch = _torch
+    nn = _nn
+    TORCH_AVAILABLE = True
+except Exception:
+    TORCH_AVAILABLE = False
 
-def get_active_engine_Summary(engine_mode: str = "HYBRID") -> str:
+DEFAULT_MODEL_PATH = os.path.join(SCRIPT_DIR, "egzersiz_siniflandirma_modeli.pt")
+
+
+def get_active_engine_Summary(engine_mode: str = "HYBRID", include_ml: Optional[bool] = None) -> str:
+    if include_ml is None:
+        include_ml = TORCH_AVAILABLE and os.path.exists(DEFAULT_MODEL_PATH)
+
+    if include_ml:
+        if engine_mode == "HYBRID" and YOLO_AVAILABLE and MP_MODE != "NONE":
+            return "PyTorch 80-Epoch Modeli + YOLOv11 + MediaPipe"
+        parts = ["PyTorch 80-Epoch Modeli"]
+        if YOLO_AVAILABLE and engine_mode in ("HYBRID", "YOLO"):
+            parts.append("YOLOv11")
+        if MP_MODE != "NONE" and engine_mode in ("HYBRID", "MEDIAPIPE"):
+            parts.append("MediaPipe")
+        return " + ".join(parts)
+
     models = []
     if YOLO_AVAILABLE and engine_mode in ("HYBRID", "YOLO"):
         models.append("YOLOv11-Pose")
@@ -159,6 +186,9 @@ class VideoAnalysisResult:
     features: Dict[str, float] = field(default_factory=dict)
     camera_view: str = "FRONT"
     active_model_info: str = "YOLOv11-Pose + MediaPipe Tasks + Biyomekanik Ajan"
+    ml_predicted_exercise: str = ""
+    ml_confidence: float = 0.0
+    ml_form_score: float = 0.0
 
 
 # ============================================================================
@@ -961,6 +991,438 @@ class ExerciseActionRecognitionAgent:
         return "Incline Chest Press (Üst Göğüs İtiş)", 0.94, "elbow_angle", camera_view, features
 
 
+# ============================================================================
+# 3.5 KATMAN 2: ÖZNİTELİK ÇIKARICI, PYTORCH DERİN ÖĞRENME MODELLERİ VE AJAN 5
+# ============================================================================
+EXERCISE_CLASSES = [
+    "Pec Deck / Machine Chest Fly (Göğüs Açış)",
+    "Incline Chest Press (Üst Göğüs İtiş)",
+    "Seated Dumbbell Shoulder Press (Omuz İtiş)",
+    "Cable Triceps Pushdown (Arka Kol İtiş)",
+]
+
+EXERCISE_SHORT_NAMES = [
+    "Pec Deck Fly",
+    "Incline Chest Press",
+    "Shoulder Press",
+    "Triceps Pushdown",
+]
+
+EXERCISE_PRIMARY_JOINT_MAP = {
+    "Pec Deck / Machine Chest Fly (Göğüs Açış)": "chest_fly_angle",
+    "Incline Chest Press (Üst Göğüs İtiş)": "elbow_angle",
+    "Seated Dumbbell Shoulder Press (Omuz İtiş)": "shoulder_angle",
+    "Cable Triceps Pushdown (Arka Kol İtiş)": "elbow_angle",
+}
+
+ANGLE_JOINT_ORDER = [
+    "elbow_angle",
+    "shoulder_angle",
+    "chest_fly_angle",
+    "hip_torso_angle",
+    "knee_angle",
+]
+
+BIOMECH_FEATURE_NAMES = [
+    "elbow_angle_norm",
+    "shoulder_angle_norm",
+    "chest_fly_angle_norm",
+    "hip_torso_angle_norm",
+    "knee_angle_norm",
+    "elbow_vel",
+    "shoulder_vel",
+    "chest_fly_vel",
+    "hip_torso_vel",
+    "knee_vel",
+    "wrist_above_shoulder",
+    "wrist_above_elbow",
+    "elbow_above_shoulder",
+    "wrist_span",
+    "sh_width",
+    "torso_tilt",
+    "hip_knee_dy",
+    "wrist_asym_y",
+]
+
+FORM_EXTRA_FEATURE_NAMES = [
+    "sh_lr_tilt",
+    "hip_lr_tilt",
+    "elbow_asym_y",
+    "max_abs_ang_vel",
+]
+
+# Kamera açısına (FRONT vs SIDE) karşı dayanıklı 14 bakış açısından bağımsız kanal:
+# 5 açı + 5 açısal hız + wrist_above_shoulder + wrist_above_elbow + elbow_above_shoulder + hip_knee_dy
+VIEW_INVARIANT_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16]
+
+
+def _interpolate_keypoints_array(
+    all_keypoints: List[List[Tuple[int, float, float, float, float]]]
+) -> np.ndarray:
+    """
+    Her kare için (N, 33, 4) eklem tensörü oluşturur; eksik landmark'ları
+    video/dizi boyunca np.interp ile doğrusal interpolasyon yaparak doldurur.
+    """
+    n_frames = len(all_keypoints)
+    if n_frames == 0:
+        return np.zeros((0, 33, 4), dtype=np.float64)
+
+    coords = np.full((n_frames, 33, 4), np.nan, dtype=np.float64)
+    for i, frame_kps in enumerate(all_keypoints):
+        if not frame_kps:
+            continue
+        for lm_id, x, y, z, vis in frame_kps:
+            if 0 <= lm_id < 33 and float(vis) >= 0.01:
+                coords[i, lm_id] = [float(x), float(y), float(z), float(vis)]
+
+    idx_all = np.arange(n_frames)
+    for lm_id in range(33):
+        valid = ~np.isnan(coords[:, lm_id, 0])
+        n_valid = int(np.sum(valid))
+        if n_valid >= 2:
+            for c in range(4):
+                coords[:, lm_id, c] = np.interp(idx_all, idx_all[valid], coords[valid, lm_id, c])
+        elif n_valid == 1:
+            v_idx = int(np.where(valid)[0][0])
+            coords[:, lm_id] = coords[v_idx, lm_id]
+        else:
+            coords[:, lm_id] = [0.5, 0.5, 0.0, 0.0]
+
+    return coords
+
+
+def _extract_angle_series_dict(
+    angles_dict: Dict[str, Any],
+    n_frames: int
+) -> Dict[str, np.ndarray]:
+    """angles_dict içindeki 5 açı serisini (1D dizi veya (raw, smooth, valid) tuple) normalize eder."""
+    out: Dict[str, np.ndarray] = {}
+    for jn in ANGLE_JOINT_ORDER:
+        val = angles_dict.get(jn)
+        if val is None:
+            out[jn] = np.zeros(n_frames, dtype=np.float64)
+        elif isinstance(val, (tuple, list)) and len(val) >= 2 and isinstance(val[1], (np.ndarray, list, tuple)):
+            arr = np.asarray(val[1], dtype=np.float64)
+            out[jn] = arr[:n_frames] if len(arr) >= n_frames else np.pad(arr, (0, n_frames - len(arr)), mode="edge")
+        else:
+            arr = np.asarray(val, dtype=np.float64).reshape(-1)
+            if len(arr) == 0:
+                out[jn] = np.zeros(n_frames, dtype=np.float64)
+            elif len(arr) >= n_frames:
+                out[jn] = arr[:n_frames]
+            else:
+                out[jn] = np.pad(arr, (0, n_frames - len(arr)), mode="edge")
+    return out
+
+
+def extract_biomechanical_feature_matrix(
+    all_keypoints: List[List[Tuple[int, float, float, float, float]]],
+    angles_dict: Dict[str, Any]
+) -> np.ndarray:
+    """
+    Verilen iskelet koordinat dizisi ve açı sözlüğünden her kare için sabit boyutlu (N, 18),
+    kamera açısına ve eksik landmark'a dayanıklı biyomekanik öznitelik matrisi üretir.
+    """
+    n_frames = len(all_keypoints)
+    if n_frames == 0:
+        return np.zeros((0, 18), dtype=np.float32)
+
+    coords = _interpolate_keypoints_array(all_keypoints)
+    ang = _extract_angle_series_dict(angles_dict, n_frames)
+
+    l_sh, r_sh = coords[:, 11, :2], coords[:, 12, :2]
+    l_el, r_el = coords[:, 13, :2], coords[:, 14, :2]
+    l_wr, r_wr = coords[:, 15, :2], coords[:, 16, :2]
+    l_hip, r_hip = coords[:, 23, :2], coords[:, 24, :2]
+    l_kn, r_kn = coords[:, 25, :2], coords[:, 26, :2]
+
+    sh_mid = 0.5 * (l_sh + r_sh)
+    el_mid = 0.5 * (l_el + r_el)
+    wr_mid = 0.5 * (l_wr + r_wr)
+    hip_mid = 0.5 * (l_hip + r_hip)
+    kn_mid = 0.5 * (l_kn + r_kn)
+
+    torso_len = np.maximum(
+        0.08,
+        np.hypot(sh_mid[:, 0] - hip_mid[:, 0], (sh_mid[:, 1] - hip_mid[:, 1]) * 1.35)
+    )
+
+    feats = np.zeros((n_frames, 18), dtype=np.float32)
+    for k, jn in enumerate(ANGLE_JOINT_ORDER):
+        series = ang[jn]
+        feats[:, k] = np.clip(series / 180.0, 0.0, 1.0)
+        if n_frames >= 2:
+            feats[:, 5 + k] = np.clip(np.gradient(series) / 15.0, -1.0, 1.0)
+        else:
+            feats[:, 5 + k] = 0.0
+
+    feats[:, 10] = (sh_mid[:, 1] - wr_mid[:, 1]) / torso_len
+    feats[:, 11] = (el_mid[:, 1] - wr_mid[:, 1]) / torso_len
+    feats[:, 12] = (sh_mid[:, 1] - el_mid[:, 1]) / torso_len
+    feats[:, 13] = np.abs(l_wr[:, 0] - r_wr[:, 0]) / torso_len
+    feats[:, 14] = np.abs(l_sh[:, 0] - r_sh[:, 0]) / torso_len
+    feats[:, 15] = np.arctan2(
+        np.abs(sh_mid[:, 0] - hip_mid[:, 0]),
+        np.maximum(0.03, hip_mid[:, 1] - sh_mid[:, 1])
+    ) / (math.pi / 2.0)
+    feats[:, 16] = (kn_mid[:, 1] - hip_mid[:, 1]) / torso_len
+    feats[:, 17] = np.abs(l_wr[:, 1] - r_wr[:, 1]) / torso_len
+
+    return np.nan_to_num(feats, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32)
+
+
+def extract_form_feature_matrix(
+    all_keypoints: List[List[Tuple[int, float, float, float, float]]],
+    angles_dict: Dict[str, Any],
+    base_features: Optional[np.ndarray] = None
+) -> np.ndarray:
+    """
+    Form doğruluk sınıflandırıcısı (Model B) için 18 biyomekanik özniteliğe ek olarak
+    omuz/kalça eğimi, dirsek dikey simetrisi ve maksimum açısal hızı içeren (N, 22) matris üretir.
+    """
+    n_frames = len(all_keypoints)
+    if n_frames == 0:
+        return np.zeros((0, 22), dtype=np.float32)
+
+    if base_features is None or len(base_features) != n_frames:
+        base = extract_biomechanical_feature_matrix(all_keypoints, angles_dict)
+    else:
+        base = base_features
+
+    coords = _interpolate_keypoints_array(all_keypoints)
+    l_sh, r_sh = coords[:, 11, :2], coords[:, 12, :2]
+    l_el, r_el = coords[:, 13, :2], coords[:, 14, :2]
+    l_hip, r_hip = coords[:, 23, :2], coords[:, 24, :2]
+    sh_mid = 0.5 * (l_sh + r_sh)
+    hip_mid = 0.5 * (l_hip + r_hip)
+    torso_len = np.maximum(
+        0.08,
+        np.hypot(sh_mid[:, 0] - hip_mid[:, 0], (sh_mid[:, 1] - hip_mid[:, 1]) * 1.35)
+    )
+
+    extra = np.zeros((n_frames, 4), dtype=np.float32)
+    extra[:, 0] = np.abs(l_sh[:, 1] - r_sh[:, 1]) / torso_len
+    extra[:, 1] = np.abs(l_hip[:, 1] - r_hip[:, 1]) / torso_len
+    extra[:, 2] = np.abs(l_el[:, 1] - r_el[:, 1]) / torso_len
+    extra[:, 3] = np.max(np.abs(base[:, 5:10]), axis=1)
+
+    combined = np.concatenate([base, extra], axis=1)
+    return np.nan_to_num(combined, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32)
+
+
+def build_sliding_windows(
+    feature_matrix: np.ndarray,
+    window_size: int = 30,
+    stride: int = 5
+) -> np.ndarray:
+    """(N, D) zaman serisini (M, window_size, D) kayan pencerelere dönüştürür."""
+    n = len(feature_matrix)
+    if n == 0:
+        return np.zeros((0, window_size, feature_matrix.shape[1]), dtype=np.float32)
+    if n < window_size:
+        padded = np.pad(feature_matrix, ((0, window_size - n), (0, 0)), mode="edge")
+        return padded[np.newaxis, :, :].astype(np.float32)
+    windows = [feature_matrix[s:s + window_size] for s in range(0, n - window_size + 1, stride)]
+    return np.asarray(windows, dtype=np.float32)
+
+
+if TORCH_AVAILABLE:
+    class ExerciseClassifierNet(nn.Module):
+        """
+        Model A — 1D-CNN + Pencere İstatistiksel MLP Hibrit Egzersiz Sınıflandırma Ağı.
+        Girdi: (B, 30, 18) zaman penceresi; içerde bakış açısından bağımsız 14 kanal seçilir.
+        """
+
+        def __init__(
+            self,
+            input_dim: int = 18,
+            num_classes: int = 4,
+            view_inv_indices: Optional[List[int]] = None,
+            dropout_p: float = 0.30
+        ) -> None:
+            super().__init__()
+            idx_list = view_inv_indices if view_inv_indices is not None else list(VIEW_INVARIANT_INDICES)
+            self.register_buffer("feat_idx", torch.tensor(idx_list, dtype=torch.long))
+            d = len(idx_list)
+
+            self.conv = nn.Sequential(
+                nn.Conv1d(d, 24, kernel_size=5, padding=2),
+                nn.BatchNorm1d(24),
+                nn.GELU(),
+                nn.Dropout(dropout_p),
+                nn.Conv1d(24, 32, kernel_size=3, padding=1),
+                nn.BatchNorm1d(32),
+                nn.GELU(),
+                nn.Dropout(dropout_p),
+            )
+            self.stat_fc = nn.Sequential(
+                nn.Linear(d * 4, 24),
+                nn.BatchNorm1d(24),
+                nn.GELU(),
+                nn.Dropout(dropout_p),
+            )
+            self.head = nn.Sequential(
+                nn.Linear(32 * 2 + 24, 32),
+                nn.GELU(),
+                nn.Dropout(dropout_p),
+                nn.Linear(32, num_classes),
+            )
+
+        def forward(self, x: "torch.Tensor") -> "torch.Tensor":
+            xv = x.index_select(2, self.feat_idx)
+            c = self.conv(xv.transpose(1, 2))
+            pooled = torch.cat([c.mean(dim=2), c.max(dim=2).values], dim=1)
+            stats = torch.cat([
+                xv.mean(dim=1),
+                xv.std(dim=1, unbiased=False),
+                xv.min(dim=1).values,
+                xv.max(dim=1).values,
+            ], dim=1)
+            s = self.stat_fc(stats)
+            return self.head(torch.cat([pooled, s], dim=1))
+
+
+    class FormQualityClassifierNet(nn.Module):
+        """
+        Model B — Kare Bazlı Biyomekanik Form Doğruluk Sınıflandırma Ağı (Doğru vs Hatalı Form).
+        Girdi: (B, 22) kare bazlı biyomekanik öznitelik vektörü.
+        """
+
+        def __init__(self, input_dim: int = 22, num_classes: int = 2) -> None:
+            super().__init__()
+            self.net = nn.Sequential(
+                nn.Linear(input_dim, 64),
+                nn.BatchNorm1d(64),
+                nn.GELU(),
+                nn.Dropout(0.25),
+                nn.Linear(64, 32),
+                nn.BatchNorm1d(32),
+                nn.GELU(),
+                nn.Dropout(0.20),
+                nn.Linear(32, num_classes),
+            )
+
+        def forward(self, x: "torch.Tensor") -> "torch.Tensor":
+            return self.net(x)
+else:
+    class ExerciseClassifierNet:  # type: ignore[no-redef]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            raise RuntimeError("PyTorch kurulu değil.")
+
+
+    class FormQualityClassifierNet:  # type: ignore[no-redef]
+        def __init__(self, *args: Any, **kwargs: Any) -> None:
+            raise RuntimeError("PyTorch kurulu değil.")
+
+
+class TrainedModelInferenceAgent:
+    """
+    Ajan 5: Kendi veri setimizle (antrenman_analiz.db) 80/60 epoch eğitilmiş
+    PyTorch derin öğrenme modellerini (Model A: Egzersiz + Model B: Form) yükler
+    ve gerçek zamanlı çıkarım (inference) yapar.
+    """
+
+    def __init__(self, model_path: str = DEFAULT_MODEL_PATH) -> None:
+        self.model_path = model_path
+        self.is_loaded = False
+        self.exercise_model: Optional[ExerciseClassifierNet] = None
+        self.form_model: Optional[FormQualityClassifierNet] = None
+        self.ex_mean: Optional[np.ndarray] = None
+        self.ex_std: Optional[np.ndarray] = None
+        self.form_mean: Optional[np.ndarray] = None
+        self.form_std: Optional[np.ndarray] = None
+        self.class_names: List[str] = list(EXERCISE_CLASSES)
+        self.window_size: int = 30
+        self.stride: int = 5
+        self.training_summary: Dict[str, Any] = {}
+        self.reload_model()
+
+    def reload_model(self) -> bool:
+        self.is_loaded = False
+        if not TORCH_AVAILABLE or not os.path.exists(self.model_path):
+            return False
+        try:
+            ckpt = torch.load(self.model_path, map_location="cpu", weights_only=False)
+            self.class_names = list(ckpt.get("class_names", EXERCISE_CLASSES))
+            self.window_size = int(ckpt.get("window_size", 30))
+            self.stride = int(ckpt.get("stride", 5))
+
+            ex_cfg = ckpt.get("exercise_model_config", {})
+            ex_model = ExerciseClassifierNet(
+                input_dim=int(ex_cfg.get("input_dim", 18)),
+                num_classes=int(ex_cfg.get("num_classes", len(self.class_names))),
+                view_inv_indices=ex_cfg.get("view_inv_indices", VIEW_INVARIANT_INDICES),
+                dropout_p=float(ex_cfg.get("dropout_p", 0.30)),
+            )
+            ex_model.load_state_dict(ckpt["exercise_model_state_dict"])
+            ex_model.eval()
+
+            form_cfg = ckpt.get("form_model_config", {})
+            form_model = FormQualityClassifierNet(
+                input_dim=int(form_cfg.get("input_dim", 22)),
+                num_classes=int(form_cfg.get("num_classes", 2)),
+            )
+            form_model.load_state_dict(ckpt["form_model_state_dict"])
+            form_model.eval()
+
+            self.exercise_model = ex_model
+            self.form_model = form_model
+            self.ex_mean = np.asarray(ckpt["ex_norm_mean"], dtype=np.float32)
+            self.ex_std = np.asarray(ckpt["ex_norm_std"], dtype=np.float32)
+            self.form_mean = np.asarray(ckpt["form_norm_mean"], dtype=np.float32)
+            self.form_std = np.asarray(ckpt["form_norm_std"], dtype=np.float32)
+            self.training_summary = dict(ckpt.get("summary", {}))
+            self.is_loaded = True
+            return True
+        except Exception as e:
+            print(f"[UYARI] Eğitilmiş PyTorch modeli yüklenemedi: {e}")
+            self.is_loaded = False
+            return False
+
+    def predict_exercise_and_form(
+        self,
+        all_keypoints: List[List[Tuple[int, float, float, float, float]]],
+        angles_dict: Dict[str, Any]
+    ) -> Optional[Dict[str, Any]]:
+        if not self.is_loaded or self.exercise_model is None or self.form_model is None:
+            return None
+        if len(all_keypoints) == 0:
+            return None
+
+        feats_18 = extract_biomechanical_feature_matrix(all_keypoints, angles_dict)
+        windows = build_sliding_windows(feats_18, window_size=self.window_size, stride=self.stride)
+        if len(windows) == 0:
+            return None
+
+        win_norm = (windows - self.ex_mean) / np.maximum(self.ex_std, 1e-5)
+
+        feats_22 = extract_form_feature_matrix(all_keypoints, angles_dict, base_features=feats_18)
+        form_norm = (feats_22 - self.form_mean) / np.maximum(self.form_std, 1e-5)
+
+        with torch.no_grad():
+            ex_logits = self.exercise_model(torch.from_numpy(win_norm))
+            ex_probs_win = torch.softmax(ex_logits, dim=1).numpy()
+            mean_probs = np.mean(ex_probs_win, axis=0)
+            pred_idx = int(np.argmax(mean_probs))
+            pred_ex = self.class_names[pred_idx] if pred_idx < len(self.class_names) else EXERCISE_CLASSES[0]
+            ml_conf = float(mean_probs[pred_idx])
+
+            form_logits = self.form_model(torch.from_numpy(form_norm))
+            form_probs = torch.softmax(form_logits, dim=1).numpy()
+            form_valid_probs = form_probs[:, 1]
+            ml_form_score = round(float(np.mean(form_valid_probs) * 100.0), 1)
+            ml_valid_mask = (form_valid_probs >= 0.50).astype(int)
+
+        return {
+            "ml_predicted_exercise": pred_ex,
+            "ml_confidence": ml_conf,
+            "class_probs": mean_probs,
+            "ml_form_score": ml_form_score,
+            "ml_valid_mask": ml_valid_mask,
+            "window_count": int(len(windows)),
+        }
+
+
 class PoseAndKinematicPipeline:
     """
     Çoklu Model (YOLOv11-Pose + MediaPipe PoseLandmarker/Solutions) ve Otonom Ajan Tabanlı
@@ -979,6 +1441,7 @@ class PoseAndKinematicPipeline:
         self.mp_landmarker = None
         self.yolo_model = None
         self.subject_agent = ForegroundSubjectSelectorAgent()
+        self.ml_agent = TrainedModelInferenceAgent()
 
         self._init_models()
 
@@ -1451,6 +1914,32 @@ class PoseAndKinematicPipeline:
             "knee_angle": (raw_Knee_arr, sm_Knee),
         }
 
+        # Ajan 5 (PyTorch 80-Epoch Eğitilmiş Model) ile olasılık füzyonu ve form skoru
+        ml_predicted_ex = ""
+        ml_confidence = 0.0
+        ml_form_score = 0.0
+        has_ml = getattr(self, "ml_agent", None) is not None and self.ml_agent.is_loaded
+        if has_ml and n_frames >= 5:
+            angles_for_ml = {j_name: s_arr for j_name, (_, s_arr) in joint_map.items()}
+            ml_res = self.ml_agent.predict_exercise_and_form(all_keypoints, angles_for_ml)
+            if ml_res is not None:
+                ml_predicted_ex = str(ml_res["ml_predicted_exercise"])
+                ml_confidence = float(ml_res["ml_confidence"])
+                ml_form_score = float(ml_res["ml_form_score"])
+                if predicted_ex in EXERCISE_CLASSES and ml_res.get("class_probs") is not None:
+                    rule_probs = np.full(
+                        len(EXERCISE_CLASSES),
+                        (1.0 - confidence) / max(1, len(EXERCISE_CLASSES) - 1),
+                        dtype=np.float64
+                    )
+                    rule_probs[EXERCISE_CLASSES.index(predicted_ex)] = confidence
+                    ml_probs = np.asarray(ml_res["class_probs"], dtype=np.float64)
+                    fused_probs = 0.50 * rule_probs + 0.50 * ml_probs
+                    best_idx = int(np.argmax(fused_probs))
+                    predicted_ex = EXERCISE_CLASSES[best_idx]
+                    confidence = float(np.clip(fused_probs[best_idx], 0.0, 0.999))
+                    primary_joint = EXERCISE_PRIMARY_JOINT_MAP.get(predicted_ex, primary_joint)
+
         primary_raw, primary_smooth = joint_map[primary_joint]
 
         rep_count, peaks, troughs = count_repetitions_find_peaks(
@@ -1503,7 +1992,10 @@ class PoseAndKinematicPipeline:
             frame_error_reasons=frame_reasons,
             features=features,
             camera_view=camera_view,
-            active_model_info=get_active_engine_Summary(self.engine_mode)
+            active_model_info=get_active_engine_Summary(self.engine_mode, include_ml=has_ml),
+            ml_predicted_exercise=ml_predicted_ex or predicted_ex,
+            ml_confidence=ml_confidence,
+            ml_form_score=ml_form_score if has_ml else form_score,
         )
         return result, valid_mask, angle_records
 
@@ -1872,8 +2364,12 @@ class PoseAndKinematicPipeline:
                     cv2.FONT_HERSHEY_SIMPLEX, 0.62, (255, 255, 255), 2, cv2.LINE_AA)
         cv2.putText(frame, f"TEKRAR: {current_reps} / {result.rep_count}  |  AKTIF ACI: {curr_angle:.1f} deg  |  GOVDE: {torso_angle:.1f} deg",
                     (26, 82), cv2.FONT_HERSHEY_SIMPLEX, 0.54, (56, 189, 248), 2, cv2.LINE_AA)
-        cv2.putText(frame, _tr_to_ascii(f"MODEL: {result.active_model_info[:34]}  |  KADRAJ: {view_tr}"),
-                    (26, 116), cv2.FONT_HERSHEY_SIMPLEX, 0.50, (192, 132, 252), 2, cv2.LINE_AA)
+        model_hud = _tr_to_ascii(f"MODEL: {result.active_model_info}  |  KADRAJ: {view_tr}")
+        m_scale = 0.48
+        while m_scale > 0.34 and cv2.getTextSize(model_hud, cv2.FONT_HERSHEY_SIMPLEX, m_scale, 1)[0][0] > (w - 52):
+            m_scale -= 0.02
+        cv2.putText(frame, model_hud,
+                    (26, 116), cv2.FONT_HERSHEY_SIMPLEX, m_scale, (192, 132, 252), 1, cv2.LINE_AA)
         cv2.putText(frame, f"DOGRULUK: %{result.form_score:.1f} DOGRU  /  %{100.0 - result.form_score:.1f} HATALI",
                     (26, 144), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (250, 204, 21), 2, cv2.LINE_AA)
 
@@ -2240,7 +2736,10 @@ class LiveCameraThreadingSystem:
                 asymmetry_signal=np.array(self.asym_series, dtype=np.float64),
                 frame_error_reasons=self.frame_reasons,
                 camera_view=self.live_camera_view,
-                active_model_info=get_active_engine_Summary(self.pipeline.engine_mode)
+                active_model_info=get_active_engine_Summary(
+                    self.pipeline.engine_mode,
+                    include_ml=(getattr(self.pipeline, "ml_agent", None) is not None and self.pipeline.ml_agent.is_loaded),
+                )
             )
             valid_arr = np.array(self.valid_flags, dtype=int)
             kps_snapshot = list(self.raw_keypoints_history)
