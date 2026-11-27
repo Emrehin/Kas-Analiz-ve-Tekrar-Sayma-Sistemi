@@ -2,7 +2,7 @@
 -- Bilgisayarlı Görü ve Zaman Serisi Analizi ile Otonom Antrenman Form Analizi
 -- 3NF (Üçüncü Normal Form) SQLite Veritabanı Şeması
 -- Hazırlayan: Emre Durak (232511049) | Kırşehir Ahi Evran Üniversitesi
--- Dışa Aktarım Tarihi: 2026-11-25 21:17:34
+-- Dışa Aktarım Tarihi: 2026-11-27 19:58:16
 -- Not: keypoints tablosuna yalnızca visibility > 0.75 eklemler kaydedilir.
 -- ============================================================================
 

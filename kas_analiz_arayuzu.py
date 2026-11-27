@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Kas Analiz ve Tekrar Sayma Sistemi - Masaüstü Görsel Analiz Programı (GUI v4.0 - Profesyonel Bitirme Projesi Sürümü)
+Kas Analiz ve Tekrar Sayma Sistemi - Masaüstü Görsel Analiz Programı (GUI v5.0 - Profesyonel Bitirme Projesi Sürümü)
 Hazırlayan: Emre Durak (Öğrenci No: 232511049)
 Bölüm: Bilgisayar Mühendisliği, Kırşehir Ahi Evran Üniversitesi
 
-Özellikler (v4.0):
+Özellikler (v5.0):
 - 2 Katmanlı Derin Öğrenme Mimarisi:
   * Katman 1: YOLOv11-Pose (yolo11n-pose.pt — MS COCO 300 Epoch) + MediaPipe PoseLandmarker (33 Eklem)
-  * Katman 2: Kendi 12 Video / 4.581 Kare Veri Setimizle Eğitilen PyTorch Modelleri (Model A: 80 Epoch + Model B: 60 Epoch)
+  * Katman 2: 24 Video / 19.619 Kare Veri Setimizle Eğitilen PyTorch Modelleri (Model A: 80 Epoch 8 Egzersiz + Model B: 60 Epoch Form MLP)
 - Arayüz üzerinden Model / Ajan Seçimi: Hibrit Füzyon (PyTorch + YOLOv11 + MediaPipe), Sadece YOLOv11-Pose veya Sadece MediaPipe
-- 🧠 Model Eğitimi & Epoch Raporu Penceresi: Epoch vs. Loss/Accuracy grafiği, Confusion Matrix, Precision/Recall/F1 tablosu ve tek tıkla yeniden eğitim
+- 🧠 Model Eğitimi & Epoch Raporu Penceresi: Epoch vs. Loss/Accuracy grafiği, 8x8 & 2x2 Confusion Matrix, Precision/Recall/F1 tablosu ve tek tıkla yeniden eğitim
 - 2. Dönem Threading Producer-Consumer Canlı Kamera Mimarisi (LiveCameraThreadingSystem)
 - 3NF SQLite Veritabanı Yönetim ve Denetim Penceresi (DB Browser)
 """
@@ -616,8 +616,8 @@ class TrainingReportWindow(tk.Toplevel):
         card_specs = [
             ("epochs", "⏱️ Toplam Epoch", "Model A / Model B Eğitim Turu", "#F59E0B"),
             ("data", "🏷️ Etiketlenen Veri", "3NF Veritabanı Hacmi", "#38BDF8"),
-            ("perf", "🎯 Test Doğruluğu & Macro F1", "Görülmemiş 4 Test Videosu", "#34D399"),
-            ("classes", "📊 Sınıf Sayısı", "Egzersiz + Biyomekanik Form", "#A78BFA"),
+            ("perf", "🎯 Test Doğruluğu & Macro F1", "Görülmemiş Video + Blok Test", "#34D399"),
+            ("classes", "📊 Sınıf Sayısı", "8 Egzersiz + Biyomekanik Form", "#A78BFA"),
         ]
         self.card_vals: Dict[str, tk.Label] = {}
         self.card_subs: Dict[str, tk.Label] = {}
@@ -743,10 +743,10 @@ class TrainingReportWindow(tk.Toplevel):
             l2_box,
             text=(
                 "• Model A (ExerciseClassifierNet — 80 Epoch, Batch=16, AdamW):\n"
-                "  - 1D-CNN + Pencere İstatistik MLP (window=30, stride=5, 14 view-inv kanal).\n"
-                "  - Sızıntısız 8 Train / 4 Görülmemiş Test Videosu bölmesi.\n\n"
+                "  - 1D-CNN + Pencere İstatistik MLP (8 Egzersiz Sınıfı, 30-FPS normalize pencere).\n"
+                "  - Sızıntısız 15 Train + Class 2 Blok / 8 Görülmemiş Test + Blok bölmesi.\n\n"
                 "• Model B (FormQualityClassifierNet — 60 Epoch, Batch=32, AdamW):\n"
-                "  - 22 biyomekanik öznitelik (5 açı, açısal hız, gövde/kalça/simetri).\n"
+                "  - Biyomekanik öznitelikler (açı, hız, T-Press, bel köprüleme, salınım, önkol).\n"
                 "  - Class-Weighted CrossEntropy + Zamansal Blok Bölme."
             ),
             font=("Segoe UI", 9),
@@ -911,11 +911,29 @@ class TrainingReportWindow(tk.Toplevel):
         mac_f1 = float(wm.get("macro_f1", 0.0)) * 100.0
         vid_acc = float(ma.get("video_accuracy", 0.0)) * 100.0
         form_acc = float(fm.get("accuracy", 0.0)) * 100.0
-        self.card_vals["perf"].configure(text=f"%{win_acc:.1f} / %{mac_f1:.1f}")
-        self.card_subs["perf"].configure(text=f"Video Acc: %{vid_acc:.0f} (4/4) | Form Val Acc: %{form_acc:.2f}")
+        per_vids = ma.get("per_video_test_results", [])
+        n_te_vids = len(per_vids)
+        n_vid_ok = sum(1 for vr in per_vids if vr.get("is_correct_video"))
+        n_cls = len(meta.get("class_short_names", [])) or len(wm.get("per_class", [])) or 8
+        hp_a = ma.get("hyperparams", {})
+        hp_b = mb.get("hyperparams", {})
 
-        self.card_vals["classes"].configure(text="4 Egzersiz + 2 Form")
-        self.card_subs["classes"].configure(text="Pec Deck, Incline, Shoulder, Triceps | Doğru/Hatalı")
+        self.card_vals["perf"].configure(text=f"%{win_acc:.1f} / %{mac_f1:.1f}")
+        self.card_subs["perf"].configure(text=f"Video Acc: %{vid_acc:.0f} ({n_vid_ok}/{n_te_vids}) | Form Val Acc: %{form_acc:.2f}")
+
+        self.card_vals["classes"].configure(text=f"{n_cls} Egzersiz + 2 Form")
+        self.card_subs["classes"].configure(text="Pec Deck, Incline/Flat Bench, Shoulder, Pulldown, Row, Curl, Dip/Pushdown")
+
+        self.lbl_layer2_info.configure(
+            text=(
+                f"• Model A (ExerciseClassifierNet — {ep_a} Epoch, Batch={hp_a.get('batch_size', 16)}, {hp_a.get('optimizer', 'AdamW')}):\n"
+                f"  - 1D-CNN + İstatistik MLP (window={hp_a.get('window_size', 48)}, stride={hp_a.get('stride', 5)}, {meta.get('view_invariant_dim', 17)} view-inv kanal).\n"
+                f"  - {ma.get('split_strategy', 'Sızıntısız Video/Blok Bölme')}.\n\n"
+                f"• Model B (FormQualityClassifierNet — {ep_b} Epoch, Batch={hp_b.get('batch_size', 32)}, {hp_b.get('optimizer', 'AdamW')}):\n"
+                f"  - {meta.get('form_feature_dim', 28)} biyomekanik öznitelik (açı, hız, gövde/kalça köprüleme, omuz, önkol).\n"
+                f"  - {hp_b.get('loss', 'Class-Weighted CrossEntropy')} + Zamansal Blok Bölme ({tot_v} Video)."
+            )
+        )
 
         self.lbl_ml_meta.configure(
             text=f"Son Eğitim: {meta.get('trained_at', '-')}  |  PyTorch {meta.get('pytorch_version', '')}  |  Süre: {meta.get('elapsed_sec', '-')} sn"
@@ -941,9 +959,9 @@ class TrainingReportWindow(tk.Toplevel):
         self.tree_metrics.insert(
             "", tk.END, tags=("summary",),
             values=(
-                "Model A (Genel)", "Macro Ortalama (4 Sınıf)", f"{wm.get('total_samples', 0)} pencere",
+                "Model A (Genel)", f"Macro Ortalama ({n_cls} Sınıf)", f"{wm.get('total_samples', 0)} pencere",
                 f"%{wm.get('macro_precision', 0.0)*100:.2f}", f"%{wm.get('macro_recall', 0.0)*100:.2f}",
-                f"%{wm.get('macro_f1', 0.0)*100:.2f}", f"Pencere Acc: %{win_acc:.2f} | Video Acc: %{vid_acc:.1f} (4/4)"
+                f"%{wm.get('macro_f1', 0.0)*100:.2f}", f"Pencere Acc: %{win_acc:.2f} | Video Acc: %{vid_acc:.1f} ({n_vid_ok}/{n_te_vids})"
             )
         )
 
@@ -975,11 +993,11 @@ class TrainingReportWindow(tk.Toplevel):
             f"Veritabanı        : {meta.get('db_path', '-')}",
             f"Toplam Veri       : {tot_v} video, {tot_f:,} kare ({good_f:,} Doğru Form, {bad_f:,} Hatalı Form)",
             f"Model A Bölme     : {ma.get('split_strategy', '-')}",
-            f"  -> Test Pencere Acc: %{win_acc:.2f} | Macro F1: %{mac_f1:.2f} | Video Acc: %{vid_acc:.1f}",
+            f"  -> Test Pencere Acc: %{win_acc:.2f} | Macro F1: %{mac_f1:.2f} | Video Acc: %{vid_acc:.1f} ({n_vid_ok}/{n_te_vids})",
             f"Model B Bölme     : {mb.get('split_strategy', '-')}",
             f"  -> Val Accuracy    : %{form_acc:.2f} | Macro F1: %{float(fm.get('macro_f1', 0.0))*100:.2f}",
             "-" * 78,
-            "Görülmemiş 4 Test Videosu Detayları:",
+            f"Test Videoları / Blok Test Detayları ({n_te_vids} Test):",
         ]
         for vr in ma.get("per_video_test_results", []):
             log_lines.append(
@@ -1058,7 +1076,7 @@ class KasAnalizMasaustuProgrami:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(
-            "Kas Analiz ve Tekrar Sayma Sistemi v4.0 (2 Katmanlı PyTorch + YOLOv11 + MediaPipe) — Emre Durak (232511049)"
+            "Kas Analiz ve Tekrar Sayma Sistemi v5.0 (2 Katmanlı PyTorch + YOLOv11 + MediaPipe) — Emre Durak (232511049)"
         )
         self.root.geometry("1360x860")
         self.root.minsize(1160, 750)
@@ -1095,7 +1113,7 @@ class KasAnalizMasaustuProgrami:
 
         tk.Label(
             header,
-            text="🏋️‍♂️ Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v4.0 — PyTorch 80-Epoch + YOLOv11 + MediaPipe)",
+            text="🏋️‍♂️ Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v5.0 — PyTorch 8-Sınıf + YOLOv11 + MediaPipe)",
             font=("Segoe UI", 11, "bold"),
             fg="#F8FAFC",
             bg="#1E293B",
@@ -1255,10 +1273,10 @@ class KasAnalizMasaustuProgrami:
         self.video_label = tk.Label(
             left_panel,
             text="Analiz etmek için yukarıdan '📂 Video Yükle ve Analiz Et' butonuna tıklayın.\n\n"
-            "🚀 v3.5 Profesyonel Bitirme Projesi Güncellemesi:\n"
-            "• Ajan 1 (Ana Sporcu Seçici - YOLOv11-Pose): Salondaki diğer kişileri filtreler, ağırlık plakası yüzü kapatsa bile sporcuyu kaçırmaz.\n"
-            "• Ajan 2 (Sensör Füzyon & Yumuşatma): YOLOv11-Pose (17 eklem) ve MediaPipe PoseLandmarker (33 eklem) modellerini birleştirir.\n"
-            "• Ajan 3 & 4 (Hareket, Form & Tekrar): Ön/Yan kadrajı otonom tanır, hatalı uzvu KIRMIZI çizer, doğru uzuvları YEŞİL tutar.\n"
+            "🚀 v5.0 Profesyonel Bitirme Projesi Güncellemesi (8 Egzersiz Sınıfı + Bölgesel Form):\n"
+            "• Ajan 1 & 2 (Katman 1 — YOLOv11-Pose + MediaPipe PoseLandmarker): Ana sporcuya kilitlenir ve 33 eklem füzyonu yapar.\n"
+            "• Ajan 3 & 5 (8 Egzersiz + Kadraj Tanıma): Ön / Arka / Yan (FRONT/REAR/SIDE) profilleri tanır; PyTorch 8-sınıf çıkarımıyla birleşir.\n"
+            "• Ajan 4 (Gelişmiş Bölgesel Form): T-Press, Bel Köprüleme, Yarım Tekrar, Gövde Salınımı ve Bel Eğimini bölgesel KIRMIZI işaretler.\n"
             "• 3NF SQLite + Producer-Consumer WebCam: Tüm analizler (visibility > 0.75) ve canlı kamera oturumları 3NF DB'ye kaydedilir.",
             font=("Segoe UI", 10),
             fg="#94A3B8",
@@ -1492,10 +1510,19 @@ class KasAnalizMasaustuProgrami:
         correct_pct = (correct_frames / total_p) * 100.0
         wrong_pct = (wrong_frames / total_p) * 100.0
 
-        torso_ok_pct = float(np.mean(res.torso_signal >= 150.0) * 100.0) if len(res.torso_signal) else 100.0
-        sym_ok_pct = float(np.mean(res.asymmetry_signal <= 13.5) * 100.0) if len(res.asymmetry_signal) else 100.0
+        err_parts = getattr(res, "frame_error_parts", [])
+        if err_parts and len(err_parts) == len(self.valid_mask):
+            torso_ok_pct = float(np.mean([p not in ("TORSO", "BOTH") for p in err_parts]) * 100.0)
+            sym_ok_pct = float(np.mean([p not in ("ARMS", "BOTH") for p in err_parts]) * 100.0)
+        else:
+            torso_ok_pct = float(np.mean(res.torso_signal >= 150.0) * 100.0) if len(res.torso_signal) else 100.0
+            sym_ok_pct = float(np.mean(res.asymmetry_signal <= 13.5) * 100.0) if len(res.asymmetry_signal) else 100.0
 
-        view_badge = "Ön Profil" if res.camera_view == "FRONT" else ("Yan Profil - Sol" if res.camera_view == "SIDE_LEFT" else "Yan Profil - Sağ")
+        view_badge = (
+            "Ön Profil" if res.camera_view == "FRONT"
+            else ("Arka Profil" if res.camera_view == "REAR"
+            else ("Yan Profil - Sol" if res.camera_view == "SIDE_LEFT" else "Yan Profil - Sağ"))
+        )
         self.lbl_exercise.configure(text=f"{res.predicted_exercise} [{view_badge}]", fg="#F8FAFC")
         self.lbl_reps.configure(text=f"Toplam Tekrar: {res.rep_count}")
         self.lbl_rom.configure(text=f"ROM: {res.rom_deg:.1f}°")
@@ -1799,7 +1826,11 @@ class KasAnalizMasaustuProgrami:
 
             if tel.get("person_detected"):
                 cview = tel["camera_view"]
-                view_tr = "Ön Profil" if cview == "FRONT" else ("Yan - Sol" if cview == "SIDE_LEFT" else "Yan - Sağ")
+                view_tr = (
+                    "Ön Profil" if cview == "FRONT"
+                    else ("Arka Profil" if cview == "REAR"
+                    else ("Yan - Sol" if cview == "SIDE_LEFT" else "Yan - Sağ"))
+                )
                 self.lbl_exercise.configure(text=f"🎥 {tel['predicted_exercise']} [{view_tr}]", fg="#F8FAFC")
                 self.lbl_reps.configure(text=f"Toplam Tekrar: {tel['rep_count']}")
                 self.lbl_rom.configure(text=f"ROM: {tel['rom_deg']:.1f}°")

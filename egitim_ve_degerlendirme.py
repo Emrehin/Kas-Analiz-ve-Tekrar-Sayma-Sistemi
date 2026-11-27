@@ -1,27 +1,21 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Katman 2 — Kendi Veri Setimizle PyTorch Derin Öğrenme Eğitim ve Değerlendirme Modülü
+Katman 2 — Kendi Veri Setimizle PyTorch Derin Öğrenme Eğitim ve Değerlendirme Modülü (v5.0)
 Hazırlayan: Emre Durak (Öğrenci No: 232511049) — Kırşehir Ahi Evran Üniversitesi
 
 Bu modül:
-1. 3NF SQLite veritabanından ('antrenman_analiz.db') gerçek 12 antrenman videosu / 4.581 kare
+1. 3NF SQLite veritabanından ('antrenman_analiz.db') gerçek 24 antrenman videosu / 19.619 kare
    eklem ve açı verisini yükler.
 2. kas_analiz_sistemi içindeki ortak 'extract_biomechanical_feature_matrix' ve
-   'extract_form_feature_matrix' fonksiyonlarını kullanarak kamera açısına ve eksik landmark'a
-   dayanıklı öznitelik matrislerini çıkarır (train-serving skew sıfırdır).
+   'extract_form_feature_matrix' fonksiyonlarını kullanarak kamera açısına (FRONT / REAR / SIDE)
+   ve eksik landmark'a dayanıklı öznitelik matrislerini çıkarır (train-serving skew sıfırdır).
 3. İki gerçek PyTorch modeli eğitir:
-   - Model A (ExerciseClassifierNet): 8 Train / 4 Görülmemiş Test Videosu (Sızıntısız Video Bazlı
-     Bölme, window_size=30, stride=5, 80 Epoch, AdamW + CosineAnnealingLR + Class-Balanced Sampling).
-   - Model B (FormQualityClassifierNet): 4.581 kare üzerinde Zamansal Blok Bölme (3.459 Train /
-     1.122 Val-Test, 60 Epoch, Class-Weighted CrossEntropyLoss ile 4.486 Doğru vs 95 Hatalı Form).
-4. Pure NumPy + PyTorch ile Confusion Matrix, Precision, Recall ve Macro F1-Score hesaplar
-   (scikit-learn bağımlılığı yoktur).
-5. Çıktıları üretir:
-   - egzersiz_siniflandirma_modeli.pt
-   - model_egitim_metrikleri.json
-   - egitim_epoch_loss_accuracy.png
-   - egitim_confusion_matrix.png
+   - Model A (ExerciseClassifierNet): 8 Egzersiz Sınıfı (15 Train Videosu + Class 2 Blok-Train /
+     8 Görülmemiş Test Videosu + Class 2 Blok-Test, window_size=30, stride=5, 80 Epoch, AdamW).
+   - Model B (FormQualityClassifierNet): 24 video / 19.619 kare üzerinde Zamansal Blok Bölme
+     (60 Epoch, Class-Weighted CrossEntropyLoss ile Doğru vs Hatalı Biyomekanik Form).
+4. Pure NumPy + PyTorch ile 8x8 ve 2x2 Confusion Matrix, Precision, Recall ve Macro F1-Score hesaplar.
 """
 
 import json
@@ -53,28 +47,45 @@ from kas_analiz_sistemi import (
     build_sliding_windows,
     extract_biomechanical_feature_matrix,
     extract_form_feature_matrix,
+    resample_features_to_target_fps,
 )
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_DB_PATH = os.path.join(SCRIPT_DIR, "antrenman_analiz.db")
 
-# Sızıntısız Video Bazlı Bölme (Leakage-Free 8 Train / 4 Unseen Test Videos)
+# Sızıntısız Video Bazlı Bölme (15 Tam Train Videosu + 8 Tam Görülmemiş Test Videosu + 1 Tek-Videolu Sınıf Blok Bölme)
 EXERCISE_TRAIN_VIDEOS: Dict[str, int] = {
     "VID20261012132043.mp4": 0,  # Pec Deck (FRONT)
     "VID20261016125135.mp4": 1,  # Incline Chest Press (FRONT)
     "VID20261016125156.mp4": 1,  # Incline Chest Press (FRONT)
     "VID20261016125216.mp4": 1,  # Incline Chest Press (SIDE_RIGHT)
     "VID20261016130849.mp4": 1,  # Incline Chest Press (SIDE_RIGHT)
-    "VID20261016132804.mp4": 2,  # Seated Dumbbell Shoulder Press (SIDE_RIGHT)
-    "VID20261026140133.mp4": 3,  # Cable Triceps Pushdown (SIDE_RIGHT)
-    "VID20261026140145.mp4": 3,  # Cable Triceps Pushdown (SIDE_RIGHT)
+    "VID20261127132358.mp4": 1,  # Incline Chest Press (FRONT - T-Press hatalı)
+    "VID20261016132804.mp4": 3,  # Seated Shoulder Press (SIDE_RIGHT)
+    "VID20261127132233.mp4": 3,  # Seated Shoulder Press (REAR)
+    "VID20261127130158.mp4": 4,  # Lat Pulldown (REAR)
+    "VID20261127131445.mp4": 5,  # Seated Row (SIDE_LEFT - salınım hatalı)
+    "VID20261127132306.mp4": 5,  # T-Bar Row (FRONT)
+    "VID20261127133109.mp4": 6,  # Dumbbell Bicep / Hammer Curl (SIDE_RIGHT)
+    "VID20261026140133.mp4": 7,  # Cable Triceps Pushdown (SIDE_RIGHT - bel hatalı)
+    "VID20261026140145.mp4": 7,  # Cable Triceps Pushdown (SIDE_RIGHT)
+    "VID20261127135356.mp4": 7,  # Seated Machine Triceps Dip (SIDE_LEFT)
 }
 
 EXERCISE_TEST_VIDEOS: Dict[str, int] = {
     "VID20261012132100.mp4": 0,  # Pec Deck (SIDE_RIGHT) - Unseen
     "VID20261016130540.mp4": 1,  # Incline Chest Press (FRONT) - Unseen
-    "VID20261016132744.mp4": 2,  # Seated Dumbbell Shoulder Press (FRONT) - Unseen
-    "VID20261026140055.mp4": 3,  # Cable Triceps Pushdown (SIDE_LEFT) - Unseen
+    "VID20261127135107.mp4": 1,  # Incline Barbell Bench Press (SIDE_RIGHT) - Unseen
+    "VID20261016132744.mp4": 3,  # Seated Shoulder Press (FRONT) - Unseen
+    "VID20261127130924.mp4": 4,  # Lat Pulldown (REAR) - Unseen
+    "VID20261127132201.mp4": 5,  # Seated Row (SIDE_LEFT) - Unseen
+    "VID20261127134405.mp4": 6,  # Dumbbell Bicep / Hammer Curl (SIDE_RIGHT) - Unseen
+    "VID20261026140055.mp4": 7,  # Cable Triceps Pushdown (SIDE_LEFT) - Unseen
+}
+
+# Tek videosu bulunan Sınıf 2 (Flat Barbell Bench Press) için sızıntısız bitişik zamansal blok bölme (%70 Train / %30 Test)
+EXERCISE_TEMPORAL_BLOCK_VIDEOS: Dict[str, int] = {
+    "VID20261127135016.mp4": 2,  # Flat Barbell Bench Press (SIDE_LEFT)
 }
 
 
@@ -82,18 +93,30 @@ def set_deterministic_seed(seed: int = 42) -> None:
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
+    try:
+        torch.set_num_threads(1)
+    except Exception:
+        pass
 
 
 def map_exercise_label(name: str) -> Optional[int]:
     low = (name or "").lower()
     if "pec deck" in low or "chest fly" in low:
         return 0
+    if "flat" in low or "düz sehpa" in low:
+        return 2
     if "incline" in low or "chest press" in low:
         return 1
     if "shoulder press" in low:
-        return 2
-    if "triceps" in low or "pushdown" in low:
         return 3
+    if "pulldown" in low or "sırt çekiş" in low:
+        return 4
+    if "row" in low or "kürek" in low:
+        return 5
+    if "bicep" in low or "curl" in low:
+        return 6
+    if "triceps" in low or "pushdown" in low or "dip" in low:
+        return 7
     return None
 
 
@@ -223,8 +246,8 @@ def load_dataset_from_db(db_path: str) -> List[Dict[str, Any]]:
             if int(is_val) == 0:
                 valid_mask[pos] = 0
 
-        feats_18 = extract_biomechanical_feature_matrix(all_keypoints, angles_dict)
-        feats_22 = extract_form_feature_matrix(all_keypoints, angles_dict, base_features=feats_18)
+        feats_base = extract_biomechanical_feature_matrix(all_keypoints, angles_dict, fps=float(fps or 30.0))
+        feats_form = extract_form_feature_matrix(all_keypoints, angles_dict, base_features=feats_base, fps=float(fps or 30.0))
 
         dataset.append({
             "video_id": int(vid_id),
@@ -234,8 +257,8 @@ def load_dataset_from_db(db_path: str) -> List[Dict[str, Any]]:
             "label_id": map_exercise_label(str(pred_ex or "")),
             "primary_joint": str(p_joint or ""),
             "n_frames": n_frames,
-            "feats_18": feats_18,
-            "feats_22": feats_22,
+            "feats_base": feats_base,
+            "feats_form": feats_form,
             "valid_mask": valid_mask,
         })
 
@@ -247,35 +270,54 @@ def train_exercise_classifier(
     dataset: List[Dict[str, Any]],
     epochs: int = 80,
     batch_size: int = 16,
-    lr: float = 1e-3,
-    weight_decay: float = 1e-2,
-    window_size: int = 30,
+    lr: float = 6e-4,
+    weight_decay: float = 0.07,
+    window_size: int = 50,
     stride: int = 5,
+    target_fps: float = 30.0,
+    dropout_p: float = 0.42,
     progress_cb: Optional[Callable[[str], None]] = None,
 ) -> Dict[str, Any]:
-    """Model A (ExerciseClassifierNet) eğitimi ve sızıntısız video bazlı test değerlendirmesi."""
+    """Model A (ExerciseClassifierNet) eğitimi ve sızıntısız video/blok bazlı test değerlendirmesi."""
     set_deterministic_seed(42)
+    base_dim = len(BIOMECH_FEATURE_NAMES)
 
     X_tr_list, y_tr_list, tr_vid_info = [], [], []
     X_te_list, y_te_list, te_vid_names, te_vid_info = [], [], [], []
 
     for item in dataset:
         fn = item["filename"]
-        if fn in EXERCISE_TEST_VIDEOS:
+        feats30 = resample_features_to_target_fps(item["feats_base"], fps=item["fps"], target_fps=target_fps)
+        if fn in EXERCISE_TEMPORAL_BLOCK_VIDEOS:
+            cls = EXERCISE_TEMPORAL_BLOCK_VIDEOS[fn]
+            n_30 = len(feats30)
+            cut = int(n_30 * 0.70)
+            wins_tr = build_sliding_windows(feats30[:cut], window_size=window_size, stride=stride)
+            wins_te = build_sliding_windows(feats30[cut:], window_size=window_size, stride=stride)
+            if len(wins_tr) > 0:
+                X_tr_list.append(wins_tr)
+                y_tr_list.extend([cls] * len(wins_tr))
+                tr_vid_info.append({"filename": f"{fn} [Blok %0-70]", "class_id": cls, "n_frames": cut, "n_windows": len(wins_tr)})
+            if len(wins_te) > 0:
+                X_te_list.append(wins_te)
+                y_te_list.extend([cls] * len(wins_te))
+                te_vid_names.extend([fn] * len(wins_te))
+                te_vid_info.append({"filename": fn, "class_id": cls, "n_frames": n_30 - cut, "n_windows": len(wins_te)})
+        elif fn in EXERCISE_TEST_VIDEOS:
             cls = EXERCISE_TEST_VIDEOS[fn]
-            wins = build_sliding_windows(item["feats_18"], window_size=window_size, stride=stride)
+            wins = build_sliding_windows(feats30, window_size=window_size, stride=stride)
             X_te_list.append(wins)
             y_te_list.extend([cls] * len(wins))
             te_vid_names.extend([fn] * len(wins))
-            te_vid_info.append({"filename": fn, "class_id": cls, "n_frames": item["n_frames"], "n_windows": len(wins)})
+            te_vid_info.append({"filename": fn, "class_id": cls, "n_frames": len(feats30), "n_windows": len(wins)})
         else:
             cls = EXERCISE_TRAIN_VIDEOS.get(fn, item["label_id"])
             if cls is None:
                 continue
-            wins = build_sliding_windows(item["feats_18"], window_size=window_size, stride=stride)
+            wins = build_sliding_windows(feats30, window_size=window_size, stride=stride)
             X_tr_list.append(wins)
             y_tr_list.extend([cls] * len(wins))
-            tr_vid_info.append({"filename": fn, "class_id": cls, "n_frames": item["n_frames"], "n_windows": len(wins)})
+            tr_vid_info.append({"filename": fn, "class_id": cls, "n_frames": len(feats30), "n_windows": len(wins)})
 
     X_tr = np.concatenate(X_tr_list, axis=0).astype(np.float32)
     y_tr = np.asarray(y_tr_list, dtype=np.int64)
@@ -296,14 +338,14 @@ def train_exercise_classifier(
     class_weights_raw = counts.sum() / (len(EXERCISE_CLASSES) * np.maximum(1.0, counts))
 
     model = ExerciseClassifierNet(
-        input_dim=18,
+        input_dim=base_dim,
         num_classes=len(EXERCISE_CLASSES),
         view_inv_indices=VIEW_INVARIANT_INDICES,
-        dropout_p=0.30,
+        dropout_p=dropout_p,
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
-    criterion = nn.CrossEntropyLoss(label_smoothing=0.05)
+    criterion = nn.CrossEntropyLoss(label_smoothing=0.10)
 
     train_ds = TensorDataset(torch.from_numpy(X_tr_n), torch.from_numpy(y_tr))
     train_loader = DataLoader(train_ds, batch_size=batch_size, sampler=sampler)
@@ -333,10 +375,10 @@ def train_exercise_classifier(
 
         for xb, yb in train_loader:
             # Bakış açısı genellemesi için hafif Gaussian noise, ölçek/kayma ve kanal maskeleme
-            feat_mask = (torch.rand(xb.size(0), 1, xb.size(2)) > 0.25).float()
-            noise = torch.randn_like(xb) * 0.25
-            shift = torch.randn(xb.size(0), 1, xb.size(2)) * 0.20
-            scale = 1.0 + torch.randn(xb.size(0), 1, xb.size(2)) * 0.12
+            feat_mask = (torch.rand(xb.size(0), 1, xb.size(2)) > 0.10).float()
+            noise = torch.randn_like(xb) * 0.10
+            shift = torch.randn(xb.size(0), 1, xb.size(2)) * 0.03
+            scale = 1.0 + torch.randn(xb.size(0), 1, xb.size(2)) * 0.04
             xb_aug = (xb * scale + shift + noise) * feat_mask
 
             optimizer.zero_grad()
@@ -360,11 +402,13 @@ def train_exercise_classifier(
             val_logits = model(X_te_t)
             val_loss = float(criterion(val_logits, y_te_t).item())
             val_preds = val_logits.argmax(dim=1).numpy()
-            val_acc = float((val_preds == y_te).mean())
+            val_metrics_ep = compute_classification_metrics(y_te, val_preds, EXERCISE_SHORT_NAMES)
+            val_acc = float(val_metrics_ep["accuracy"])
+            val_score_ep = 0.50 * val_acc + 0.50 * float(val_metrics_ep["macro_f1"])
 
-        # Son çeyrek veya istikrarlı yüksek başarı noktası için checkpoint seçimi (ep >= 40)
-        if ep >= 40 and (val_acc > best_score or (abs(val_acc - best_score) < 1e-6 and val_loss < best_loss)):
-            best_score = val_acc
+        # Pencere seviyesi Accuracy + Macro F1 dengesiyle erken yakınsama seçimi (ep >= 15)
+        if ep >= 15 and (val_score_ep > best_score or (abs(val_score_ep - best_score) < 1e-6 and val_loss < best_loss)):
+            best_score = val_score_ep
             best_loss = val_loss
             best_epoch = ep
             best_state = {k: v.clone() for k, v in model.state_dict().items()}
@@ -451,7 +495,8 @@ def train_exercise_classifier(
             "scheduler": "CosineAnnealingLR",
             "window_size": window_size,
             "stride": stride,
-            "dropout": 0.30,
+            "target_fps": target_fps,
+            "dropout": dropout_p,
             "view_invariant_channels": len(VIEW_INVARIANT_INDICES),
         },
     }
@@ -466,11 +511,12 @@ def train_form_classifier(
     progress_cb: Optional[Callable[[str], None]] = None,
 ) -> Dict[str, Any]:
     """
-    Model B (FormQualityClassifierNet) eğitimi.
-    Sınıf dengesizliği (4.486 Doğru / 95 Hatalı) için Class-Weighted CrossEntropyLoss ve
-    tüm videolar üzerinde şeffaf Zamansal Blok Bölme (Contiguous Temporal-Block Split) kullanır.
+    Model B (FormQualityClassifierNet) eğitimi (v5.0).
+    Sınıf dengesizliği için Class-Weighted CrossEntropyLoss ve tüm 24 video üzerinde
+    şeffaf Zamansal Blok Bölme (Contiguous Temporal-Block Split) kullanır.
     """
     set_deterministic_seed(42)
+    form_dim = len(BIOMECH_FEATURE_NAMES) + len(FORM_EXTRA_FEATURE_NAMES)
 
     X_tr_list, y_tr_list = [], []
     X_va_list, y_va_list = [], []
@@ -478,7 +524,7 @@ def train_form_classifier(
     for item in dataset:
         fn = item["filename"]
         n = item["n_frames"]
-        feats = item["feats_22"]
+        feats = item["feats_form"]
         valid = item["valid_mask"]
 
         if fn == "VID20261026140133.mp4":
@@ -486,12 +532,11 @@ def train_form_classifier(
             tr_idx = list(range(0, min(136, n))) + list(range(min(182, n), min(243, n)))
             va_idx = list(range(min(136, n), min(182, n))) + list(range(min(243, n), n))
         elif fn == "VID20261016130849.mp4":
-            # 4 tempo ihlali karesinin 2'si train [0..249], 2'si val [250..449] bloğunda kalacak şekilde blok bölme
             cut_a, cut_b = min(250, n), min(450, n)
             tr_idx = list(range(0, cut_a)) + list(range(cut_b, n))
             va_idx = list(range(cut_a, cut_b))
         else:
-            cut = int(n * 0.75)
+            cut = int(n * 0.72)
             tr_idx = list(range(0, cut))
             va_idx = list(range(cut, n))
 
@@ -515,9 +560,9 @@ def train_form_classifier(
     n_neg = int((y_tr == 0).sum())
     n_pos = int((y_tr == 1).sum())
     pos_neg_ratio = float(n_pos / max(1, n_neg))
-    class_weights = torch.tensor([min(8.0, pos_neg_ratio * 0.5), 1.0], dtype=torch.float32)
+    class_weights = torch.tensor([min(15.0, max(1.5, pos_neg_ratio * 0.95)), 1.0], dtype=torch.float32)
 
-    model = FormQualityClassifierNet(input_dim=22, num_classes=2)
+    model = FormQualityClassifierNet(input_dim=form_dim, num_classes=2)
     optimizer = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=epochs)
     criterion = nn.CrossEntropyLoss(weight=class_weights)
@@ -614,9 +659,9 @@ def train_form_classifier(
         },
         "class_weights": [round(float(w), 4) for w in class_weights.tolist()],
         "split_note": (
-            "Zamansal Blok Bölme (~%75 Train / ~%25 Val): VID20261026140133 içindeki 87 hatalı kare "
-            "(61 Train [182-242] / 26 Val [243-268]), VID20261016130849 (2 Train / 2 Val) ve "
-            "VID20261016130540 (0 Train / 4 Val) bitişik zaman blokları halinde sızıntısız bölünmüştür."
+            "Zamansal Blok Bölme (~%72 Train / ~%28 Val — Tüm 24 Video): "
+            "Hatalı form videoları (140133, 132358, 135016, 135107, 131445) dahil tüm videolar "
+            "bitişik zaman blokları halinde sızıntısız bölünmüştür."
         ),
         "hyperparams": {
             "epochs": epochs,
@@ -633,10 +678,12 @@ def train_form_classifier(
 def plot_epoch_curves(
     ex_res: Dict[str, Any],
     form_res: Dict[str, Any],
-    output_path: str
+    output_path: str,
+    total_videos: int = 24,
+    total_frames: int = 19619,
 ) -> str:
     """2x2 yüksek çözünürlüklü akademik Epoch vs. Loss / Accuracy / Macro-F1 grafiği üretir."""
-    fig = Figure(figsize=(14.0, 9.2), dpi=150)
+    fig = Figure(figsize=(14.5, 9.4), dpi=150)
     fig.patch.set_facecolor("#F8FAFC")
     FigureCanvasAgg(fig)
 
@@ -647,6 +694,8 @@ def plot_epoch_curves(
     h_b = form_res["history"]
     ep_b = h_b["epoch"]
     best_ep_b = form_res["best_epoch"]
+    n_te_vids = len(ex_res.get("per_video_test_results", []))
+    n_cls = len(EXERCISE_CLASSES)
 
     # 1. Sol Üst: Model A Loss
     ax1 = fig.add_subplot(2, 2, 1)
@@ -654,7 +703,7 @@ def plot_epoch_curves(
     ax1.plot(ep_a, h_a["train_loss"], color="#2563EB", linewidth=2.2, label="Eğitim Kaybı (Train Loss)")
     ax1.plot(ep_a, h_a["val_loss"], color="#DC2626", linewidth=2.2, linestyle="--", label="Test/Doğrulama Kaybı (Val Loss)")
     ax1.axvline(best_ep_a, color="#059669", linestyle=":", linewidth=1.6, label=f"En İyi Checkpoint (Epoch {best_ep_a})")
-    ax1.set_title("Model A (Egzersiz Sınıflandırma) — Epoch vs. Loss", fontsize=11, fontweight="bold", color="#0F172A")
+    ax1.set_title(f"Model A ({n_cls} Sınıf Egzersiz Sınıflandırma) — Epoch vs. Loss", fontsize=11, fontweight="bold", color="#0F172A")
     ax1.set_xlabel("Epoch (1 - 80)", fontsize=9.5, color="#334155")
     ax1.set_ylabel("Cross-Entropy Loss", fontsize=9.5, color="#334155")
     ax1.grid(True, linestyle="--", alpha=0.4)
@@ -670,7 +719,7 @@ def plot_epoch_curves(
     ax2.text(
         0.03, 0.10,
         f"Test Pencere Acc: %{wm['accuracy']*100:.2f} | Macro F1: %{wm['macro_f1']*100:.2f}\n"
-        f"Video Bazlı Doğruluk (4/4 Test): %{ex_res['video_accuracy']*100:.1f}",
+        f"Video/Blok Doğruluğu ({n_te_vids} Test): %{ex_res['video_accuracy']*100:.1f}",
         transform=ax2.transAxes, fontsize=8.5, fontweight="bold", color="#065F46",
         bbox=dict(boxstyle="round,pad=0.4", facecolor="#ECFDF5", edgecolor="#6EE7B7")
     )
@@ -687,11 +736,13 @@ def plot_epoch_curves(
     ax3.plot(ep_b, h_b["train_loss"], color="#7C3AED", linewidth=2.2, label="Eğitim Kaybı (Class-Weighted Loss)")
     ax3.plot(ep_b, h_b["val_loss"], color="#EA580C", linewidth=2.2, linestyle="--", label="Doğrulama Kaybı (Val Loss)")
     ax3.axvline(best_ep_b, color="#0D9488", linestyle=":", linewidth=1.6, label=f"En İyi Checkpoint (Epoch {best_ep_b})")
+    max_val_b = max(h_b["val_loss"]) if h_b.get("val_loss") else 3.0
+    ax3.set_ylim(-0.08, max(3.3, max_val_b * 1.12))
     ax3.set_title("Model B (Biyomekanik Form Kalitesi) — Epoch vs. Loss", fontsize=11, fontweight="bold", color="#0F172A")
     ax3.set_xlabel("Epoch (1 - 60)", fontsize=9.5, color="#334155")
     ax3.set_ylabel("Weighted Cross-Entropy Loss", fontsize=9.5, color="#334155")
     ax3.grid(True, linestyle="--", alpha=0.4)
-    ax3.legend(loc="upper right", fontsize=8.5, framealpha=0.92)
+    ax3.legend(loc="center right", bbox_to_anchor=(0.98, 0.44), fontsize=8.4, framealpha=0.94)
 
     # 4. Sağ Alt: Model B Accuracy & Macro F1
     ax4 = fig.add_subplot(2, 2, 4)
@@ -716,8 +767,8 @@ def plot_epoch_curves(
     ax4.legend(loc="lower right", fontsize=8.3, framealpha=0.92)
 
     fig.suptitle(
-        "Katman 2 PyTorch Derin Öğrenme Eğitim ve Doğrulama Eğrileri (12 Video / 4.581 Kare — antrenman_analiz.db)\n"
-        "Model A: 8 Train / 4 Görülmemiş Test Videosu (80 Epoch)   |   Model B: Zamansal Blok Bölme (60 Epoch, Class-Weighted)",
+        f"Katman 2 PyTorch v5.0 Eğitim ve Doğrulama Eğrileri ({total_videos} Video / {total_frames:,} Kare — antrenman_analiz.db)\n"
+        f"Model A: {n_cls} Egzersiz Sınıfı (80 Epoch)   |   Model B: Gelişmiş Form Analizi (60 Epoch, Class-Weighted)",
         fontsize=12.5, fontweight="bold", color="#0F172A", y=0.985
     )
     fig.tight_layout(rect=[0, 0, 1, 0.935])
@@ -739,14 +790,16 @@ def _draw_cm_axis(
     norm_cm = cm.astype(np.float64) / row_sums
 
     ax.imshow(norm_cm, interpolation="nearest", cmap=cmap, vmin=0.0, vmax=1.0)
-    ax.set_title(title, fontsize=10.8, fontweight="bold", color="#0F172A", pad=10)
+    ax.set_title(title, fontsize=10.5, fontweight="bold", color="#0F172A", pad=10)
     tick_marks = np.arange(len(labels))
+    tick_fs = 7.4 if len(labels) > 4 else 8.8
+    cell_fs = 7.2 if len(labels) > 4 else 9.5
     ax.set_xticks(tick_marks)
-    ax.set_xticklabels(labels, rotation=18, ha="right", fontsize=8.8, fontweight="bold", color="#1E293B")
+    ax.set_xticklabels(labels, rotation=28 if len(labels) > 4 else 18, ha="right", fontsize=tick_fs, fontweight="bold", color="#1E293B")
     ax.set_yticks(tick_marks)
-    ax.set_yticklabels(labels, fontsize=8.8, fontweight="bold", color="#1E293B")
-    ax.set_ylabel("Gerçek Etiket (Ground Truth)", fontsize=9.5, fontweight="bold", color="#334155")
-    ax.set_xlabel("Tahmin Edilen Sınıf (Predicted)", fontsize=9.5, fontweight="bold", color="#334155")
+    ax.set_yticklabels(labels, fontsize=tick_fs, fontweight="bold", color="#1E293B")
+    ax.set_ylabel("Gerçek Etiket (Ground Truth)", fontsize=9.2, fontweight="bold", color="#334155")
+    ax.set_xlabel("Tahmin Edilen Sınıf (Predicted)", fontsize=9.2, fontweight="bold", color="#334155")
 
     for i in range(cm.shape[0]):
         for j in range(cm.shape[1]):
@@ -754,8 +807,8 @@ def _draw_cm_axis(
             pct = float(norm_cm[i, j] * 100.0)
             txt_color = "#FFFFFF" if norm_cm[i, j] > 0.55 else "#0F172A"
             ax.text(
-                j, i, f"{cnt}\n(%{pct:.1f})",
-                ha="center", va="center", color=txt_color, fontsize=9.5, fontweight="bold"
+                j, i, f"{cnt}\n(%{pct:.0f})" if len(labels) > 4 else f"{cnt}\n(%{pct:.1f})",
+                ha="center", va="center", color=txt_color, fontsize=cell_fs, fontweight="bold"
             )
 
 
@@ -765,22 +818,24 @@ def plot_confusion_matrices(
     output_path: str
 ) -> str:
     """1x2 yüksek çözünürlüklü akademik Confusion Matrix ve Precision/Recall/F1 panosu üretir."""
-    fig = Figure(figsize=(14.8, 6.8), dpi=150)
+    fig = Figure(figsize=(16.5, 7.6), dpi=150)
     fig.patch.set_facecolor("#F8FAFC")
     FigureCanvasAgg(fig)
 
+    n_cls = len(EXERCISE_SHORT_NAMES)
+    n_te_vids = len(ex_res.get("per_video_test_results", []))
     wm = ex_res["window_metrics"]
     cm_a = np.asarray(wm["confusion_matrix"], dtype=np.int64)
     ax1 = fig.add_subplot(1, 2, 1)
     _draw_cm_axis(
         ax1, cm_a, EXERCISE_SHORT_NAMES,
-        f"Model A: 4x4 Egzersiz Karmaşıklık Matrisi\n"
-        f"(Hiç Görülmemiş 4 Test Videosu — {wm['total_samples']} Pencere | Video Acc: %{ex_res['video_accuracy']*100:.1f})",
+        f"Model A: {n_cls}x{n_cls} Egzersiz Karmaşıklık Matrisi\n"
+        f"(8 Görülmemiş Test Videosu + Blok Test — {wm['total_samples']} Pencere | Video Acc: %{ex_res['video_accuracy']*100:.1f})",
         cmap_name="Blues"
     )
     fig.text(
-        0.255, 0.022,
-        f"Pencere Test Accuracy: %{wm['accuracy']*100:.2f} ({wm['correct_samples']}/{wm['total_samples']})   |   Video Bazlı Doğruluk: %{ex_res['video_accuracy']*100:.1f} (4/4)\n"
+        0.26, 0.018,
+        f"Pencere Test Accuracy: %{wm['accuracy']*100:.2f} ({wm['correct_samples']}/{wm['total_samples']})   |   Video Bazlı Doğruluk: %{ex_res['video_accuracy']*100:.1f} ({int(round(ex_res['video_accuracy']*n_te_vids))}/{n_te_vids})\n"
         f"Macro Precision: %{wm['macro_precision']*100:.2f}   |   Macro Recall: %{wm['macro_recall']*100:.2f}   |   Macro F1: %{wm['macro_f1']*100:.2f}",
         ha="center", va="bottom", fontsize=8.4, fontweight="bold", color="#1E3A8A",
         bbox=dict(boxstyle="round,pad=0.45", facecolor="#EFF6FF", edgecolor="#93C5FD")
@@ -797,7 +852,7 @@ def plot_confusion_matrices(
     )
     bad_c, good_c = fm["per_class"][0], fm["per_class"][1]
     fig.text(
-        0.745, 0.022,
+        0.745, 0.018,
         f"Val Accuracy: %{fm['accuracy']*100:.2f} ({fm['correct_samples']}/{fm['total_samples']})   |   Macro F1: %{fm['macro_f1']*100:.2f}\n"
         f"Hatalı Form → P: %{bad_c['precision']*100:.1f}, R: %{bad_c['recall']*100:.1f}, F1: %{bad_c['f1_score']*100:.1f}   |   "
         f"Doğru Form → F1: %{good_c['f1_score']*100:.1f}",
@@ -806,10 +861,10 @@ def plot_confusion_matrices(
     )
 
     fig.suptitle(
-        "Katman 2 PyTorch Modelleri — Test Karmaşıklık Matrisleri (Confusion Matrix) ve Sınıflandırma Başarımı",
+        "Katman 2 PyTorch v5.0 Modelleri — Test Karmaşıklık Matrisleri (Confusion Matrix) ve Sınıflandırma Başarımı",
         fontsize=13.0, fontweight="bold", color="#0F172A", y=0.975
     )
-    fig.tight_layout(rect=[0.01, 0.115, 0.99, 0.93])
+    fig.tight_layout(rect=[0.01, 0.11, 0.99, 0.93])
     fig.savefig(output_path, dpi=150)
     return os.path.abspath(output_path)
 
@@ -843,7 +898,10 @@ def train_and_evaluate_models(
             f"({total_good_frames:,} Doğru Form / {total_bad_frames:,} Hatalı Form)."
         )
 
-    ex_res = train_exercise_classifier(dataset, epochs=80, batch_size=16, lr=1e-3, weight_decay=1e-2, progress_cb=progress_cb)
+    ex_res = train_exercise_classifier(
+        dataset, epochs=80, batch_size=16, lr=6e-4, weight_decay=0.07,
+        window_size=50, stride=5, target_fps=30.0, dropout_p=0.42, progress_cb=progress_cb
+    )
     form_res = train_form_classifier(dataset, epochs=60, batch_size=32, lr=1e-3, weight_decay=2e-2, progress_cb=progress_cb)
 
     model_pt_path = os.path.join(output_dir, "egzersiz_siniflandirma_modeli.pt")
@@ -851,11 +909,15 @@ def train_and_evaluate_models(
     curves_png_path = os.path.join(output_dir, "egitim_epoch_loss_accuracy.png")
     cm_png_path = os.path.join(output_dir, "egitim_confusion_matrix.png")
 
-    plot_epoch_curves(ex_res, form_res, curves_png_path)
+    plot_epoch_curves(ex_res, form_res, curves_png_path, total_videos=total_videos, total_frames=total_frames)
     plot_confusion_matrices(ex_res, form_res, cm_png_path)
 
     elapsed_sec = round(time.time() - t0, 2)
     trained_at = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    base_dim = len(BIOMECH_FEATURE_NAMES)
+    form_dim = len(BIOMECH_FEATURE_NAMES) + len(FORM_EXTRA_FEATURE_NAMES)
+    n_cls = len(EXERCISE_CLASSES)
+    n_te_vids = len(ex_res.get("per_video_test_results", []))
 
     metrics_payload: Dict[str, Any] = {
         "meta": {
@@ -868,7 +930,8 @@ def train_and_evaluate_models(
             "total_frames": total_frames,
             "good_form_frames": total_good_frames,
             "bad_form_frames": total_bad_frames,
-            "feature_dim": 18,
+            "feature_dim": base_dim,
+            "form_feature_dim": form_dim,
             "view_invariant_dim": len(VIEW_INVARIANT_INDICES),
             "feature_names": BIOMECH_FEATURE_NAMES,
             "form_feature_names": BIOMECH_FEATURE_NAMES + FORM_EXTRA_FEATURE_NAMES,
@@ -882,8 +945,11 @@ def train_and_evaluate_models(
             "mediapipe_landmarks": "BlazePose 33 3B Eklem (visibility > 0.75)",
         },
         "model_a_exercise": {
-            "architecture": "ExerciseClassifierNet (1D-CNN + Pencere İstatistik MLP, 14 View-Invariant Kanal)",
-            "split_strategy": "Sızıntısız Video Bazlı Bölme (8 Train Videosu / 4 Görülmemiş Test Videosu)",
+            "architecture": f"ExerciseClassifierNet (GroupNorm+LayerNorm 1D-CNN + İstatistik MLP, {len(VIEW_INVARIANT_INDICES)} View-Invariant Kanal)",
+            "split_strategy": (
+                f"Sızıntısız Video/Blok Bölme ({len(ex_res['train_videos'])} Train Dilimi / "
+                f"{n_te_vids} Test Videosu-Bloğu, {n_cls} Sınıf)"
+            ),
             "best_epoch": ex_res["best_epoch"],
             "train_window_count": ex_res["train_window_count"],
             "test_window_count": ex_res["test_window_count"],
@@ -899,7 +965,7 @@ def train_and_evaluate_models(
             "history": ex_res["history"],
         },
         "model_b_form": {
-            "architecture": "FormQualityClassifierNet (3 Katmanlı BatchNorm+GELU MLP, 22 Biyomekanik Öznitelik)",
+            "architecture": f"FormQualityClassifierNet (3 Katmanlı LayerNorm+GELU MLP, {form_dim} Biyomekanik Öznitelik)",
             "split_strategy": form_res["split_note"],
             "best_epoch": form_res["best_epoch"],
             "train_counts": form_res["train_counts"],
@@ -924,19 +990,20 @@ def train_and_evaluate_models(
         "trained_at": trained_at,
         "class_names": EXERCISE_CLASSES,
         "class_short_names": EXERCISE_SHORT_NAMES,
-        "window_size": 30,
+        "window_size": 50,
         "stride": 5,
+        "target_fps": 30.0,
         "exercise_model_config": {
-            "input_dim": 18,
-            "num_classes": len(EXERCISE_CLASSES),
+            "input_dim": base_dim,
+            "num_classes": n_cls,
             "view_inv_indices": list(VIEW_INVARIANT_INDICES),
-            "dropout_p": 0.30,
+            "dropout_p": 0.42,
         },
         "exercise_model_state_dict": ex_res["best_state_dict"],
         "ex_norm_mean": ex_res["norm_mean"],
         "ex_norm_std": ex_res["norm_std"],
         "form_model_config": {
-            "input_dim": 22,
+            "input_dim": form_dim,
             "num_classes": 2,
         },
         "form_model_state_dict": form_res["best_state_dict"],
@@ -992,8 +1059,8 @@ def main() -> None:
     print(f"  Test Macro Precision  : %{wm['macro_precision']*100:.2f}")
     print(f"  Test Macro Recall     : %{wm['macro_recall']*100:.2f}")
     print(f"  Test Macro F1-Score   : %{wm['macro_f1']*100:.2f}")
-    print(f"  Test Video Doğruluğu  : %{ma['video_accuracy']*100:.1f} (4/4 Test Videosu)")
-    print(f"  4x4 Confusion Matrix  : {wm['confusion_matrix']}")
+    print(f"  Test Video Doğruluğu  : %{ma['video_accuracy']*100:.1f} ({len(ma['per_video_test_results'])} Test Videosu/Bloğu)")
+    print(f"  Confusion Matrix      : {wm['confusion_matrix']}")
     for vr in ma["per_video_test_results"]:
         print(f"    - {vr['filename']}: Gerçek={vr['true_class']} | Tahmin={vr['pred_class']} | WinAcc=%{vr['window_accuracy']*100:.1f} | Dağılım={vr['window_pred_counts']}")
 

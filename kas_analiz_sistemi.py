@@ -43,6 +43,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import cv2
 import numpy as np
+from scipy.ndimage import maximum_filter1d, minimum_filter1d
 from scipy.signal import find_peaks
 
 # ============================================================================
@@ -183,6 +184,9 @@ class VideoAnalysisResult:
     torso_signal: np.ndarray = field(default_factory=lambda: np.array([]))
     asymmetry_signal: np.ndarray = field(default_factory=lambda: np.array([]))
     frame_error_reasons: List[str] = field(default_factory=list)
+    frame_error_parts: List[str] = field(default_factory=list)
+    shoulder_abd_signal: np.ndarray = field(default_factory=lambda: np.array([]))
+    forearm_tilt_signal: np.ndarray = field(default_factory=lambda: np.array([]))
     features: Dict[str, float] = field(default_factory=dict)
     camera_view: str = "FRONT"
     active_model_info: str = "YOLOv11-Pose + MediaPipe Tasks + Biyomekanik Ajan"
@@ -696,8 +700,9 @@ def count_repetitions_find_peaks(
     min_prominence_deg: Optional[float] = None
 ) -> Tuple[int, List[int], List[int]]:
     """
-    scipy.signal.find_peaks tabanlı adaptif tekrar sayıcı.
-    Hem tepe (ekstansiyon) hem çukur (fleksiyon) noktalarını bulur ve tam döngüleri sayar.
+    scipy.signal.find_peaks tabanlı adaptif tekrar sayıcı (v5.0).
+    Hem tepe (ekstansiyon) hem çukur (fleksiyon) noktalarını bulur, sahte ara dalgalanmaları
+    global ROM eşiği ve tepe-çukur ardışık birleştirme ile eler ve tam döngüleri sayar.
     """
     if len(smoothed_angle) < 5:
         return 0, [], []
@@ -705,26 +710,52 @@ def count_repetitions_find_peaks(
     effective_fps = max(1.0, fps / max(1, frame_skip))
     min_distance = max(4, int(effective_fps * min_rep_duration_sec))
 
-    rom = float(np.percentile(smoothed_angle, 95) - np.percentile(smoothed_angle, 5))
+    sig_lo = float(np.percentile(smoothed_angle, 5))
+    sig_hi = float(np.percentile(smoothed_angle, 95))
+    rom = sig_hi - sig_lo
+    if rom < 18.0:
+        return 0, [], []
+
     if min_prominence_deg is None:
-        prom = max(14.5, min(28.0, rom * 0.32))
+        prom = max(11.5, min(28.0, rom * 0.28))
     else:
-        prom = max(13.5, min_prominence_deg)
+        prom = max(11.5, min_prominence_deg)
 
-    peaks, _ = find_peaks(smoothed_angle, distance=min_distance, prominence=prom)
-    troughs, _ = find_peaks(-smoothed_angle, distance=min_distance, prominence=prom)
+    peaks_raw, _ = find_peaks(smoothed_angle, distance=min_distance, prominence=prom)
+    troughs_raw, _ = find_peaks(-smoothed_angle, distance=min_distance, prominence=prom)
 
-    if len(peaks) > 0 and len(troughs) > 0:
-        rep_count = min(len(peaks), len(troughs))
-        if abs(len(peaks) - len(troughs)) == 1 and max(len(peaks), len(troughs)) <= 4 and rom > 40.0:
-            # Başlangıç ve bitiş aynı fazdaysa (ör. 3 tepe, 4 çukur veya 4 tepe, 3 çukur)
-            rep_count = max(len(peaks), len(troughs)) - 0
-            if len(peaks) + len(troughs) >= 5:
-                rep_count = (len(peaks) + len(troughs)) // 2
+    # Sahte küçük tepecikleri / yarım salınımları global ROM yüksekliğine göre filtrele
+    peaks = [int(p) for p in peaks_raw if smoothed_angle[p] >= sig_lo + 0.40 * rom]
+    troughs = [int(t) for t in troughs_raw if smoothed_angle[t] <= sig_hi - 0.28 * rom]
+
+    # Tepe ve çukurları sırayla tekilleştir (ardışık iki tepe/çukur varsa en belirgin olanı tut)
+    events: List[Tuple[int, str]] = [(p, "P") for p in peaks] + [(t, "T") for t in troughs]
+    events.sort(key=lambda x: x[0])
+    merged: List[Tuple[int, str]] = []
+    for idx, kind in events:
+        if not merged or merged[-1][1] != kind:
+            merged.append((idx, kind))
+        else:
+            prev_idx, _ = merged[-1]
+            if kind == "P" and smoothed_angle[idx] > smoothed_angle[prev_idx]:
+                merged[-1] = (idx, "P")
+            elif kind == "T" and smoothed_angle[idx] < smoothed_angle[prev_idx]:
+                merged[-1] = (idx, "T")
+
+    clean_peaks = [idx for idx, kind in merged if kind == "P"]
+    clean_troughs = [idx for idx, kind in merged if kind == "T"]
+
+    if len(clean_peaks) > 0 and len(clean_troughs) > 0:
+        rep_count = min(len(clean_peaks), len(clean_troughs))
+        if abs(len(clean_peaks) - len(clean_troughs)) == 1 and rom > 40.0:
+            if len(clean_peaks) + len(clean_troughs) < 5:
+                rep_count = max(len(clean_peaks), len(clean_troughs))
+            else:
+                rep_count = (len(clean_peaks) + len(clean_troughs)) // 2
     else:
-        rep_count = max(len(peaks), len(troughs))
+        rep_count = max(len(clean_peaks), len(clean_troughs))
 
-    return int(rep_count), peaks.tolist(), troughs.tolist()
+    return int(rep_count), clean_peaks, clean_troughs
 
 
 def _tr_to_ascii(text: str) -> str:
@@ -846,37 +877,43 @@ class ForegroundSubjectSelectorAgent:
 
 class ExerciseActionRecognitionAgent:
     """
-    Ajan 3: Çıkarılan gerçek 33 eklem noktasının zaman serisi kinematiğini analiz ederek:
-    - Kamera bakış açısını (FRONT / SIDE_LEFT / SIDE_RIGHT)
-    - Yapılan antrenman hareketini (Pec Deck, Incline Chest Press, Seated Dumbbell Shoulder Press,
-      Cable Triceps Pushdown, Squat, Bicep Curl)
+    Ajan 3 (v5.0): Çıkarılan gerçek 33 eklem noktasının zaman serisi kinematiğini analiz ederek:
+    - Kamera bakış açısını (FRONT / REAR / SIDE_LEFT / SIDE_RIGHT)
+    - Yapılan antrenman hareketini (8 profesyonel egzersiz sınıfı + Squat)
     - Hareketin birincil aktif eklemini ve sinyalini otonom belirler.
     """
     @staticmethod
     def classify_exercise_and_view(
         keypoints_seq: List[List[Tuple[int, float, float, float, float]]],
-        fps: float
+        fps: float,
+        aspect_hw: float = 1.7778
     ) -> Tuple[str, float, str, str, Dict[str, float]]:
         n = len(keypoints_seq)
         if n == 0:
-            return "Incline Chest Press (Üst Göğüs İtiş)", 0.90, "elbow_angle", "FRONT", {}
+            return "Incline / Machine Chest Press (Üst Göğüs İtiş)", 0.90, "elbow_angle", "FRONT", {}
 
-        # Her kare için normalize eklem koordinatlarını matrise al (N, 33, 4 -> x, y, z, vis)
-        kp_arr = np.zeros((n, 33, 4), dtype=np.float64)
-        for i, frame_kps in enumerate(keypoints_seq):
-            for lm_id, x, y, z, vis in frame_kps:
-                if 0 <= lm_id < 33:
-                    kp_arr[i, lm_id] = [x, y, z, vis]
+        # Ham görünürlük (arka profilde burun/göz eksikliğini tespit etmek için interpolasyon öncesi ölçüm)
+        raw_nose_vis_list, raw_eye_vis_list, raw_ear_vis_list = [], [], []
+        for frame_kps in keypoints_seq:
+            vis_map = {lm_id: float(vis) for lm_id, _, _, _, vis in frame_kps}
+            raw_nose_vis_list.append(vis_map.get(0, 0.0))
+            raw_eye_vis_list.append(0.5 * (vis_map.get(2, 0.0) + vis_map.get(5, 0.0)))
+            raw_ear_vis_list.append(0.5 * (vis_map.get(7, 0.0) + vis_map.get(8, 0.0)))
+        raw_nose_vis = float(np.mean(raw_nose_vis_list))
+        raw_eye_vis = float(np.mean(raw_eye_vis_list))
+        raw_ear_vis = float(np.mean(raw_ear_vis_list))
 
-        # Omuz, Dirsek, Bilek, Kalça, Diz, Ayak Bileği
+        kp_arr = _interpolate_keypoints_array(keypoints_seq)
+
+        # Omuz, Dirsek, Bilek, Kalça, Diz
         l_sh, r_sh = kp_arr[:, 11, :2], kp_arr[:, 12, :2]
         l_el, r_el = kp_arr[:, 13, :2], kp_arr[:, 14, :2]
         l_wr, r_wr = kp_arr[:, 15, :2], kp_arr[:, 16, :2]
         l_hip, r_hip = kp_arr[:, 23, :2], kp_arr[:, 24, :2]
         l_kn, r_kn = kp_arr[:, 25, :2], kp_arr[:, 26, :2]
 
-        l_arm_vis = float(np.mean(kp_arr[:, [11, 13, 15], 3]))
-        r_arm_vis = float(np.mean(kp_arr[:, [12, 14, 16], 3]))
+        l_arm_vis = float(np.mean(kp_arr[:, [11, 13, 15, 23], 3]))
+        r_arm_vis = float(np.mean(kp_arr[:, [12, 14, 16, 24], 3]))
 
         sh_width = np.abs(l_sh[:, 0] - r_sh[:, 0])
         hip_width = np.abs(l_hip[:, 0] - r_hip[:, 0])
@@ -887,108 +924,188 @@ class ExerciseActionRecognitionAgent:
         torso_len = np.maximum(0.08, np.hypot(sh_mid[:, 0] - hip_mid[:, 0], (sh_mid[:, 1] - hip_mid[:, 1]) * 1.35))
         norm_sh_width = float(np.median(sh_width / torso_len))
         norm_hip_width = float(np.median(hip_width / torso_len))
-        norm_kn_width = float(np.median(np.abs(l_kn[:, 0] - r_kn[:, 0]) / torso_len))
+        l_lt_r_frac = float(np.mean(l_sh[:, 0] < r_sh[:, 0]))
 
-        # Kamera Açısı Tespiti (Ön Profil vs Yan/Oblik Profil)
-        # norm_sh_width < 0.72 veya norm_hip_width < 0.50 ise yan/45° oblik çekimdir
-        if norm_sh_width < 0.72 or norm_hip_width < 0.52 or norm_kn_width < 0.90:
-            # Yan çekimde hangi kolun daha önde/görünür veya hareketli olduğuna göre SIDE_LEFT / SIDE_RIGHT seç
-            l_span = float(np.percentile(l_wr[:, 0], 92) - np.percentile(l_wr[:, 0], 8)) + float(np.percentile(l_wr[:, 1], 92) - np.percentile(l_wr[:, 1], 8))
-            r_span = float(np.percentile(r_wr[:, 0], 92) - np.percentile(r_wr[:, 0], 8)) + float(np.percentile(r_wr[:, 1], 92) - np.percentile(r_wr[:, 1], 8))
-            if l_arm_vis > r_arm_vis + 0.04 or (abs(l_arm_vis - r_arm_vis) <= 0.04 and l_span > r_span):
-                camera_view = "SIDE_LEFT"
-            else:
-                camera_view = "SIDE_RIGHT"
+        l_el_arr = np.array([
+            calculate_angle_atan2(tuple(l_sh[i]), tuple(l_el[i]), tuple(l_wr[i]), aspect_hw)
+            for i in range(n)
+        ])
+        r_el_arr = np.array([
+            calculate_angle_atan2(tuple(r_sh[i]), tuple(r_el[i]), tuple(r_wr[i]), aspect_hw)
+            for i in range(n)
+        ])
+        l_el_rom = float(np.percentile(l_el_arr, 92) - np.percentile(l_el_arr, 8))
+        r_el_rom = float(np.percentile(r_el_arr, 92) - np.percentile(r_el_arr, 8))
+
+        torso_dx = np.abs(sh_mid[:, 0] - hip_mid[:, 0])
+        torso_dy = np.maximum(0.03, np.abs(hip_mid[:, 1] - sh_mid[:, 1]) * aspect_hw)
+        torso_tilt_deg = float(np.median(np.degrees(np.arctan2(torso_dx, torso_dy))))
+
+        # 1. Kamera Açısı Tespiti: REAR vs SIDE_LEFT / SIDE_RIGHT vs FRONT
+        # - REAR: Omuzlar geniş (norm_sh_width >= 0.62) ve görüntüde sol omuz sağ omzun solunda (l_sh.x < r_sh.x)
+        #   VEYA kulaklar yüksek güvenliyken burun/gözler görünmüyor.
+        # - SIDE: Dar omuz ve kalça genişliği (diz bitişik oturuşta norm_kn_width yanılmaması için kaldırıldı).
+        if norm_sh_width >= 0.62 and (
+            l_lt_r_frac >= 0.60 or (raw_ear_vis > 0.60 and raw_nose_vis < 0.40 and raw_eye_vis < 0.40)
+        ):
+            camera_view = "REAR"
+        elif (norm_sh_width < 0.58 and norm_hip_width < 0.45) or (
+            norm_sh_width < 0.80 and norm_hip_width < 0.58 and abs(l_el_rom - r_el_rom) > 35.0
+        ):
+            l_z = float(np.median(kp_arr[:, [11, 13, 15, 23], 2]))
+            r_z = float(np.median(kp_arr[:, [12, 14, 16, 24], 2]))
+            l_span = (
+                float(np.percentile(l_wr[:, 0], 92) - np.percentile(l_wr[:, 0], 8))
+                + float(np.percentile(l_wr[:, 1], 92) - np.percentile(l_wr[:, 1], 8))
+            )
+            r_span = (
+                float(np.percentile(r_wr[:, 0], 92) - np.percentile(r_wr[:, 0], 8))
+                + float(np.percentile(r_wr[:, 1], 92) - np.percentile(r_wr[:, 1], 8))
+            )
+            nose_dx = float(np.median(kp_arr[:, 0, 0] - sh_mid[:, 0]))
+
+            right_score = (r_arm_vis - l_arm_vis) * 8.0 + (r_span - l_span) * 0.5
+            if abs(l_z - r_z) > 0.08:
+                # MediaPipe'da daha negatif z kameraya yakındır
+                right_score += float(np.clip((l_z - r_z) * 3.0, -3.0, 3.0))
+            if torso_tilt_deg < 45.0 and abs(nose_dx) > 0.03:
+                right_score += float(np.clip(nose_dx * 6.0, -1.5, 1.5))
+
+            camera_view = "SIDE_RIGHT" if right_score >= 0.0 else "SIDE_LEFT"
         else:
             camera_view = "FRONT"
 
-        # Aktif kol veya çift kol kinematik öznitelikleri
-        # Y ekseni aşağı doğru artar (0=üst, 1=alt)
-        wr_y = 0.5 * (l_wr[:, 1] + r_wr[:, 1])
-        el_y = 0.5 * (l_el[:, 1] + r_el[:, 1])
-        sh_y = sh_mid[:, 1]
-        hip_y = hip_mid[:, 1]
+        # Aktif uzuv kinematikleri
+        if camera_view == "SIDE_LEFT":
+            act_wr, act_el, act_sh, act_hip = l_wr, l_el, l_sh, l_hip
+            act_el_ang = l_el_arr
+        elif camera_view == "SIDE_RIGHT":
+            act_wr, act_el, act_sh, act_hip = r_wr, r_el, r_sh, r_hip
+            act_el_ang = r_el_arr
+        else:
+            act_wr = 0.5 * (l_wr + r_wr)
+            act_el = 0.5 * (l_el + r_el)
+            act_sh = 0.5 * (l_sh + r_sh)
+            act_hip = 0.5 * (l_hip + r_hip)
+            act_el_ang = 0.5 * (l_el_arr + r_el_arr)
 
-        # 1. Bileklerin omuz hizasından ne kadar yukarı çıktığı (pozitif = bilek omuzun üstünde/baş üstünde)
-        wrist_above_shoulder = (sh_y - wr_y) / torso_len
-        frac_wrist_above_sh = float(np.mean(wrist_above_shoulder > 0.08))
+        act_sh_ang = np.array([
+            calculate_angle_atan2(tuple(act_hip[i]), tuple(act_sh[i]), tuple(act_el[i]), aspect_hw)
+            for i in range(n)
+        ])
+        sh_rom = float(np.percentile(act_sh_ang, 92) - np.percentile(act_sh_ang, 8))
+        el_p5 = float(np.percentile(act_el_ang, 5))
+        el_p95 = float(np.percentile(act_el_ang, 95))
+        el_rom = float(np.percentile(act_el_ang, 92) - np.percentile(act_el_ang, 8))
+
+        # Bilateral bilek/dirsek yüksekliği (Pushdown/Fly/Curl baş üstü kontrolü için gürültüye dayanıklı)
+        wr_y_bi = 0.5 * (l_wr[:, 1] + r_wr[:, 1])
+        el_y_bi = 0.5 * (l_el[:, 1] + r_el[:, 1])
+        sh_y = sh_mid[:, 1]
+
+        wrist_above_shoulder = (sh_y - wr_y_bi) / torso_len
         was_p90 = float(np.percentile(wrist_above_shoulder, 90))
         was_p50 = float(np.percentile(wrist_above_shoulder, 50))
         was_p10 = float(np.percentile(wrist_above_shoulder, 10))
-        w_below_sh_frac = float(np.mean(wr_y > sh_y))
+        w_below_sh_frac = float(np.mean(wr_y_bi > sh_y))
+        wan_p90 = float(np.percentile((kp_arr[:, 0, 1] - wr_y_bi) / torso_len, 90))
 
-        # 2. Bileklerin dirseklere göre dikey konumu (negatif = bilek dirseğin altında)
-        wrist_above_elbow = (el_y - wr_y) / torso_len
+        wrist_above_elbow = (el_y_bi - wr_y_bi) / torso_len
         wbe_frac = float(np.mean(wrist_above_elbow < -0.05))
-        frac_wrist_above_elbow = float(np.mean(wrist_above_elbow > 0.08))
 
-        # 3. Gövde yatıklığı / eğimi (Dikey eksenle yapılan açı: 0° = tam dik, 25-75° = incline sehpa)
-        torso_dx = np.abs(sh_mid[:, 0] - hip_mid[:, 0])
-        torso_dy = np.maximum(0.03, hip_mid[:, 1] - sh_mid[:, 1])
-        torso_tilt_deg = float(np.median(np.degrees(np.arctan2(torso_dx, torso_dy))))
-
-        # 4. Kalça-Diz dikey mesafesi ve gerçek Squat kontrolü (gövde boyuna normalize edilmiş kalça dikey hareketi)
-        hip_to_knee_dy = float(np.median((kn_mid[:, 1] - hip_mid[:, 1]) / torso_len))
-        # Kamera zoom yaptığında hem omuz hem kalça y değişir; gerçek Squat'ta kalça dize yaklaşır (kn_y - hip_y değişir)
         hip_knee_dist_series = (kn_mid[:, 1] - hip_mid[:, 1]) / torso_len
+        hip_to_knee_dy = float(np.median(hip_knee_dist_series))
         squat_depth_rom = float(np.percentile(hip_knee_dist_series, 90) - np.percentile(hip_knee_dist_series, 10))
 
-        # 5. Yatay kol açıklığı değişimi (Pec Deck / Chest Fly vs Press ayrımı)
         wrist_span = np.abs(l_wr[:, 0] - r_wr[:, 0]) / torso_len
         w_span_p90 = float(np.percentile(wrist_span, 90))
         wrist_span_rom = float(np.percentile(wrist_span, 92) - np.percentile(wrist_span, 8))
 
-        # Dirsek açısı değişimi (ROM)
-        el_angles = []
-        for i in range(n):
-            la = calculate_angle_atan2(tuple(l_sh[i]), tuple(l_el[i]), tuple(l_wr[i]))
-            ra = calculate_angle_atan2(tuple(r_sh[i]), tuple(r_el[i]), tuple(r_wr[i]))
-            el_angles.append(0.5 * (la + ra) if camera_view == "FRONT" else (la if camera_view == "SIDE_LEFT" else ra))
-        el_rom = float(np.percentile(el_angles, 92) - np.percentile(el_angles, 8))
+        med_tlen = float(np.median(torso_len))
+        wr_dx_rom = float(np.percentile(act_wr[:, 0], 92) - np.percentile(act_wr[:, 0], 8)) / med_tlen
+        wr_dy_rom = float(np.percentile(act_wr[:, 1], 92) - np.percentile(act_wr[:, 1], 8)) / med_tlen
+        el_dx_rom = float(np.percentile(act_el[:, 0], 92) - np.percentile(act_el[:, 0], 8)) / med_tlen
+        wr_above_hip_p10 = float(np.percentile((hip_mid[:, 1] - act_wr[:, 1]) / torso_len, 10))
 
         features = {
             "norm_sh_width": round(norm_sh_width, 3),
             "norm_hip_width": round(norm_hip_width, 3),
             "was_p50": round(was_p50, 3),
             "was_p90": round(was_p90, 3),
+            "wan_p90": round(wan_p90, 3),
             "wbe_frac": round(wbe_frac, 3),
             "torso_tilt_deg": round(torso_tilt_deg, 1),
             "hip_to_knee_dy": round(hip_to_knee_dy, 3),
             "wrist_span_rom": round(wrist_span_rom, 3),
             "w_span_p90": round(w_span_p90, 3),
             "el_rom": round(el_rom, 1),
+            "el_p5": round(el_p5, 1),
+            "el_p95": round(el_p95, 1),
+            "sh_rom": round(sh_rom, 1),
+            "wr_dx_rom": round(wr_dx_rom, 3),
+            "wr_dy_rom": round(wr_dy_rom, 3),
+            "wr_above_hip_p10": round(wr_above_hip_p10, 3),
         }
 
-        # KARAR AĞACI (Biyomekanik Ajan Kuralları):
-        # 1. Cable Triceps Pushdown (Arka Kol İtiş):
-        #    Bilekler tüm hareket boyunca omuzların altındadır (w_below_sh_frac >= 0.90),
-        #    bilekler zamanın >= %48'inde dirseklerin altına iner (wbe_frac >= 0.48) ve kollar yanlara açılmaz (w_span_p90 < 0.65).
-        if w_below_sh_frac >= 0.88 and wbe_frac >= 0.48 and w_span_p90 < 0.68:
-            conf = min(0.98, 0.89 + 0.10 * wbe_frac)
-            return "Cable Triceps Pushdown (Arka Kol İtiş)", conf, "elbow_angle", camera_view, features
-
-        # 2. Pec Deck / Machine Chest Fly (Göğüs Açış):
-        #    Bilekler tüm hareket boyunca omuz hizasının hemen altında/göğüs hizasındadır (was_p90 < 0.0 ve w_below_sh_frac >= 0.88)
-        #    ve yatay açıklık/kapanma hareketi yapar (Ön çekimde w_span_p90 > 2.2 ve wrist_span_rom > 1.8; Yan çekimde w_span_p90 >= 0.68).
-        if w_below_sh_frac >= 0.88 and was_p90 < 0.05 and (w_span_p90 >= 0.68 or wrist_span_rom >= 0.65):
-            conf = 0.96 if camera_view == "FRONT" else 0.98
-            return "Pec Deck / Machine Chest Fly (Göğüs Açış)", conf, "chest_fly_angle", camera_view, features
-
-        # 3. Squat (Çömelme):
-        #    Ayakta başlar (hip_to_knee_dy > 0.65), kalça-diz dikey mesafesi çömelirken büyük değişim gösterir (squat_depth_rom > 0.45)
-        #    ve eller baş üstüne itiş yapmaz (was_p90 < 0.20).
+        # KARAR AĞACI (v5.0 Biyomekanik Ajan Kuralları — 8 Egzersiz Sınıfı + Squat):
+        # 1. Squat (Çömelme)
         if squat_depth_rom > 0.45 and hip_to_knee_dy > 0.62 and was_p90 < 0.20 and w_span_p90 < 1.60:
             return "Squat (Çömelme)", 0.95, "knee_angle", camera_view, features
 
-        # 4. Seated Dumbbell Shoulder Press vs Incline Chest Press:
-        #    - Seated Dumbbell Shoulder Press:
-        #      Bilekler hareketin tamamında omuzların üstündedir (was_p10 >= 0.0, was_p50 >= 0.35),
-        #      kalça-diz dikey farkı oturma açısında küçüktür (hip_to_knee_dy < 0.30) ve gövde incline sehpadaki kadar yatık değildir (torso_tilt_deg < 50°).
-        if was_p10 >= -0.02 and was_p50 >= 0.35 and hip_to_knee_dy < 0.30 and torso_tilt_deg < 50.0:
-            return "Seated Dumbbell Shoulder Press (Omuz İtiş)", 0.95, "shoulder_angle", camera_view, features
+        # 2. Arka Profil Baş Üstü Hareketler: Lat Pulldown vs Seated Shoulder Press
+        if camera_view == "REAR" and was_p50 >= 0.30:
+            if was_p90 >= 0.70 and wan_p90 >= 0.50 and el_p5 < 65.0:
+                return "Lat Pulldown (Sırt Çekiş)", 0.96, "elbow_angle", camera_view, features
+            return "Seated Shoulder Press (Omuz İtiş)", 0.95, "shoulder_angle", camera_view, features
 
-        # 5. Incline Chest Press (Machine veya Dumbbell - Üst Göğüs İtiş):
-        return "Incline Chest Press (Üst Göğüs İtiş)", 0.94, "elbow_angle", camera_view, features
+        # 3. Ön/Yan Profil Baş Üstü: Seated Shoulder Press
+        if was_p10 >= -0.02 and was_p50 >= 0.35 and hip_to_knee_dy < 0.32 and torso_tilt_deg < 48.0:
+            return "Seated Shoulder Press (Omuz İtiş)", 0.95, "shoulder_angle", camera_view, features
+
+        # 4. Flat Barbell Bench Press (Düz sehpada yatay gövde: torso_tilt >= 72°)
+        if torso_tilt_deg >= 72.0:
+            return "Flat Barbell Bench Press (Düz Sehpa Göğüs İtiş)", 0.96, "elbow_angle", camera_view, features
+
+        # 5. Omuz Hizası Altında Yapılan Hareketler (Curl, Row, Pec Deck, Triceps Pushdown & Dip)
+        if w_below_sh_frac >= 0.85 and was_p90 < 0.05:
+            # 5a. Dumbbell Bicep / Hammer Curl
+            if (
+                wr_dy_rom >= 0.68
+                and wr_above_hip_p10 <= -0.24
+                and el_p95 >= 166.0
+                and el_p5 <= 58.0
+                and hip_to_knee_dy < 0.30
+            ):
+                return "Dumbbell Bicep / Hammer Curl (Ön Kol Bükme)", 0.96, "elbow_angle", camera_view, features
+
+            # 5b. Ön Profil: T-Bar Row vs Pec Deck
+            if camera_view == "FRONT":
+                if wr_dy_rom > wr_dx_rom * 1.40 and wr_above_hip_p10 < -0.20:
+                    return "Seated Row / T-Bar Row (Sırt Kürek)", 0.95, "elbow_angle", camera_view, features
+                if w_span_p90 >= 1.80 or wrist_span_rom >= 1.00:
+                    return "Pec Deck / Machine Chest Fly (Göğüs Açış)", 0.96, "chest_fly_angle", camera_view, features
+
+            # 5c. Yan Profil: Seated Row vs Pec Deck vs Triceps Pushdown & Dip
+            if camera_view in ("SIDE_LEFT", "SIDE_RIGHT"):
+                wr_dx_dy_ratio = wr_dx_rom / max(0.10, wr_dy_rom)
+                if (
+                    el_p5 <= 84.0
+                    and sh_rom >= 48.0
+                    and wr_dx_rom >= 0.85
+                    and wr_dx_dy_ratio >= 3.0
+                    and (wr_dx_rom - el_dx_rom) < 0.45
+                ):
+                    return "Seated Row / T-Bar Row (Sırt Kürek)", 0.96, "elbow_angle", camera_view, features
+                if (wr_dx_rom - el_dx_rom) >= 0.50 and el_p5 >= 85.0 and wr_dx_rom >= 1.20:
+                    return "Pec Deck / Machine Chest Fly (Göğüs Açış)", 0.97, "chest_fly_angle", camera_view, features
+                return "Cable Triceps Pushdown & Dip (Arka Kol İtiş)", 0.95, "elbow_angle", camera_view, features
+
+            # Genel fallback (eğer FRONT'ta wbe_frac yüksekse Pushdown)
+            if wbe_frac >= 0.48 and w_span_p90 < 0.72:
+                return "Cable Triceps Pushdown & Dip (Arka Kol İtiş)", 0.93, "elbow_angle", camera_view, features
+
+        # 6. Incline / Machine Chest Press (Üst Göğüs İtiş)
+        return "Incline / Machine Chest Press (Üst Göğüs İtiş)", 0.94, "elbow_angle", camera_view, features
 
 
 # ============================================================================
@@ -996,23 +1113,36 @@ class ExerciseActionRecognitionAgent:
 # ============================================================================
 EXERCISE_CLASSES = [
     "Pec Deck / Machine Chest Fly (Göğüs Açış)",
-    "Incline Chest Press (Üst Göğüs İtiş)",
-    "Seated Dumbbell Shoulder Press (Omuz İtiş)",
-    "Cable Triceps Pushdown (Arka Kol İtiş)",
+    "Incline / Machine Chest Press (Üst Göğüs İtiş)",
+    "Flat Barbell Bench Press (Düz Sehpa Göğüs İtiş)",
+    "Seated Shoulder Press (Omuz İtiş)",
+    "Lat Pulldown (Sırt Çekiş)",
+    "Seated Row / T-Bar Row (Sırt Kürek)",
+    "Dumbbell Bicep / Hammer Curl (Ön Kol Bükme)",
+    "Cable Triceps Pushdown & Dip (Arka Kol İtiş)",
 ]
 
 EXERCISE_SHORT_NAMES = [
     "Pec Deck Fly",
     "Incline Chest Press",
+    "Flat Bench Press",
     "Shoulder Press",
-    "Triceps Pushdown",
+    "Lat Pulldown",
+    "Seated / T-Bar Row",
+    "Bicep / Hammer Curl",
+    "Triceps Pushdown / Dip",
 ]
 
 EXERCISE_PRIMARY_JOINT_MAP = {
     "Pec Deck / Machine Chest Fly (Göğüs Açış)": "chest_fly_angle",
-    "Incline Chest Press (Üst Göğüs İtiş)": "elbow_angle",
-    "Seated Dumbbell Shoulder Press (Omuz İtiş)": "shoulder_angle",
-    "Cable Triceps Pushdown (Arka Kol İtiş)": "elbow_angle",
+    "Incline / Machine Chest Press (Üst Göğüs İtiş)": "elbow_angle",
+    "Flat Barbell Bench Press (Düz Sehpa Göğüs İtiş)": "elbow_angle",
+    "Seated Shoulder Press (Omuz İtiş)": "shoulder_angle",
+    "Lat Pulldown (Sırt Çekiş)": "elbow_angle",
+    "Seated Row / T-Bar Row (Sırt Kürek)": "elbow_angle",
+    "Dumbbell Bicep / Hammer Curl (Ön Kol Bükme)": "elbow_angle",
+    "Cable Triceps Pushdown & Dip (Arka Kol İtiş)": "elbow_angle",
+    "Squat (Çömelme)": "knee_angle",
 }
 
 ANGLE_JOINT_ORDER = [
@@ -1037,11 +1167,14 @@ BIOMECH_FEATURE_NAMES = [
     "wrist_above_shoulder",
     "wrist_above_elbow",
     "elbow_above_shoulder",
-    "wrist_span",
-    "sh_width",
+    "wrist_above_nose",
+    "min_wrist_above_hip",
     "torso_tilt",
     "hip_knee_dy",
-    "wrist_asym_y",
+    "forearm_tilt_norm",
+    "wrist_above_hip",
+    "wrist_span",
+    "sh_width",
 ]
 
 FORM_EXTRA_FEATURE_NAMES = [
@@ -1049,11 +1182,18 @@ FORM_EXTRA_FEATURE_NAMES = [
     "hip_lr_tilt",
     "elbow_asym_y",
     "max_abs_ang_vel",
+    "elbow_width_ratio",
+    "torso_lean_dev",
+    "signed_lean_dev",
+    "hip_lift_dev",
+    "sh_abd_max_norm",
+    "local_min_elbow_norm",
+    "local_max_elbow_norm",
+    "local_rom_elbow_norm",
 ]
 
-# Kamera açısına (FRONT vs SIDE) karşı dayanıklı 14 bakış açısından bağımsız kanal:
-# 5 açı + 5 açısal hız + wrist_above_shoulder + wrist_above_elbow + elbow_above_shoulder + hip_knee_dy
-VIEW_INVARIANT_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 16]
+# Kamera açısına (FRONT / REAR / SIDE) karşı dayanıklı 19 bakış açısından bağımsız kanal (0..18)
+VIEW_INVARIANT_INDICES = list(range(19))
 
 
 def _interpolate_keypoints_array(
@@ -1117,15 +1257,17 @@ def _extract_angle_series_dict(
 
 def extract_biomechanical_feature_matrix(
     all_keypoints: List[List[Tuple[int, float, float, float, float]]],
-    angles_dict: Dict[str, Any]
+    angles_dict: Dict[str, Any],
+    fps: float = 30.0
 ) -> np.ndarray:
     """
-    Verilen iskelet koordinat dizisi ve açı sözlüğünden her kare için sabit boyutlu (N, 18),
-    kamera açısına ve eksik landmark'a dayanıklı biyomekanik öznitelik matrisi üretir.
+    Verilen iskelet koordinat dizisi ve açı sözlüğünden her kare için sabit boyutlu (N, 21),
+    kamera açısına, video FPS değerine ve eksik landmark'a dayanıklı biyomekanik öznitelik matrisi üretir.
     """
     n_frames = len(all_keypoints)
+    n_base = len(BIOMECH_FEATURE_NAMES)
     if n_frames == 0:
-        return np.zeros((0, 18), dtype=np.float32)
+        return np.zeros((0, n_base), dtype=np.float32)
 
     coords = _interpolate_keypoints_array(all_keypoints)
     ang = _extract_angle_series_dict(angles_dict, n_frames)
@@ -1146,46 +1288,70 @@ def extract_biomechanical_feature_matrix(
         0.08,
         np.hypot(sh_mid[:, 0] - hip_mid[:, 0], (sh_mid[:, 1] - hip_mid[:, 1]) * 1.35)
     )
+    fps_scale = max(0.5, float(fps) / 30.0)
 
-    feats = np.zeros((n_frames, 18), dtype=np.float32)
+    feats = np.zeros((n_frames, n_base), dtype=np.float32)
     for k, jn in enumerate(ANGLE_JOINT_ORDER):
         series = ang[jn]
         feats[:, k] = np.clip(series / 180.0, 0.0, 1.0)
         if n_frames >= 2:
-            feats[:, 5 + k] = np.clip(np.gradient(series) / 15.0, -1.0, 1.0)
+            feats[:, 5 + k] = np.clip(np.gradient(series) * fps_scale / 15.0, -1.0, 1.0)
         else:
             feats[:, 5 + k] = 0.0
 
     feats[:, 10] = (sh_mid[:, 1] - wr_mid[:, 1]) / torso_len
     feats[:, 11] = (el_mid[:, 1] - wr_mid[:, 1]) / torso_len
     feats[:, 12] = (sh_mid[:, 1] - el_mid[:, 1]) / torso_len
-    feats[:, 13] = np.abs(l_wr[:, 0] - r_wr[:, 0]) / torso_len
-    feats[:, 14] = np.abs(l_sh[:, 0] - r_sh[:, 0]) / torso_len
+    feats[:, 13] = (coords[:, 0, 1] - wr_mid[:, 1]) / torso_len
+    feats[:, 14] = np.minimum(hip_mid[:, 1] - l_wr[:, 1], hip_mid[:, 1] - r_wr[:, 1]) / torso_len
     feats[:, 15] = np.arctan2(
         np.abs(sh_mid[:, 0] - hip_mid[:, 0]),
-        np.maximum(0.03, hip_mid[:, 1] - sh_mid[:, 1])
+        np.maximum(0.03, np.abs(hip_mid[:, 1] - sh_mid[:, 1]) * 1.7778)
     ) / (math.pi / 2.0)
     feats[:, 16] = (kn_mid[:, 1] - hip_mid[:, 1]) / torso_len
-    feats[:, 17] = np.abs(l_wr[:, 1] - r_wr[:, 1]) / torso_len
+
+    # 17: maksimum önkol dikey sapması (forearm_tilt_norm), 18: bilek-kalça yüksekliği (wrist_above_hip)
+    l_ft = np.arctan2(np.abs(l_wr[:, 0] - l_el[:, 0]), np.maximum(0.02, np.abs(l_el[:, 1] - l_wr[:, 1]) * 1.7778))
+    r_ft = np.arctan2(np.abs(r_wr[:, 0] - r_el[:, 0]), np.maximum(0.02, np.abs(r_el[:, 1] - r_wr[:, 1]) * 1.7778))
+    feats[:, 17] = np.maximum(l_ft, r_ft) / (math.pi / 2.0)
+    feats[:, 18] = (hip_mid[:, 1] - wr_mid[:, 1]) / torso_len
+    feats[:, 19] = np.abs(l_wr[:, 0] - r_wr[:, 0]) / torso_len
+    feats[:, 20] = np.abs(l_sh[:, 0] - r_sh[:, 0]) / torso_len
 
     return np.nan_to_num(feats, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32)
+
+
+def resample_features_to_target_fps(
+    feature_matrix: np.ndarray,
+    fps: float = 30.0,
+    target_fps: float = 30.0
+) -> np.ndarray:
+    """56-60 FPS videoları eğitim/çıkarım penceresinde 30 FPS zaman ölçeğine hizalar (zero train-serving skew)."""
+    step = max(1, int(round(float(fps) / max(1.0, float(target_fps)))))
+    if step > 1 and len(feature_matrix) > step:
+        return feature_matrix[::step]
+    return feature_matrix
 
 
 def extract_form_feature_matrix(
     all_keypoints: List[List[Tuple[int, float, float, float, float]]],
     angles_dict: Dict[str, Any],
-    base_features: Optional[np.ndarray] = None
+    base_features: Optional[np.ndarray] = None,
+    fps: float = 30.0
 ) -> np.ndarray:
     """
-    Form doğruluk sınıflandırıcısı (Model B) için 18 biyomekanik özniteliğe ek olarak
-    omuz/kalça eğimi, dirsek dikey simetrisi ve maksimum açısal hızı içeren (N, 22) matris üretir.
+    Form doğruluk sınıflandırıcısı (Model B) için 21 biyomekanik özniteliğe ek olarak
+    omuz/kalça eğimi, dirsek genişlik oranı, gövde/kalça köprüleme sapması, işaretli salınım,
+    yerel dirsek min/maks/ROM penceresi ve maksimum açısal hızı içeren (N, 33) matris üretir.
     """
     n_frames = len(all_keypoints)
+    n_base = len(BIOMECH_FEATURE_NAMES)
+    n_extra = len(FORM_EXTRA_FEATURE_NAMES)
     if n_frames == 0:
-        return np.zeros((0, 22), dtype=np.float32)
+        return np.zeros((0, n_base + n_extra), dtype=np.float32)
 
-    if base_features is None or len(base_features) != n_frames:
-        base = extract_biomechanical_feature_matrix(all_keypoints, angles_dict)
+    if base_features is None or len(base_features) != n_frames or base_features.shape[1] != n_base:
+        base = extract_biomechanical_feature_matrix(all_keypoints, angles_dict, fps=fps)
     else:
         base = base_features
 
@@ -1199,12 +1365,52 @@ def extract_form_feature_matrix(
         0.08,
         np.hypot(sh_mid[:, 0] - hip_mid[:, 0], (sh_mid[:, 1] - hip_mid[:, 1]) * 1.35)
     )
+    med_tlen = float(np.median(torso_len))
 
-    extra = np.zeros((n_frames, 4), dtype=np.float32)
+    t_dx_s = sh_mid[:, 0] - hip_mid[:, 0]
+    t_dy = np.maximum(0.03, np.abs(hip_mid[:, 1] - sh_mid[:, 1]) * 1.7778)
+    sm_k = max(5, int(float(fps) * 0.24) | 1)
+    lean_deg = moving_average_filter(np.degrees(np.arctan2(np.abs(t_dx_s), t_dy)), sm_k)
+    slean_deg = moving_average_filter(np.degrees(np.arctan2(t_dx_s, t_dy)), sm_k)
+
+    q = max(5, n_frames // 4)
+    if np.any(lean_deg[:q] > 45.0):
+        m_sup = lean_deg[:q] > 45.0
+        base_lean = float(np.median(lean_deg[:q][m_sup]))
+        base_hip_y = float(np.median(hip_mid[:q, 1][m_sup]))
+    else:
+        base_lean = float(np.median(lean_deg[:q]))
+        base_hip_y = float(np.median(hip_mid[:q, 1]))
+    base_slean = float(np.median(slean_deg[:q]))
+
+    def _vec_ang_deg(pa: np.ndarray, pb: np.ndarray, pc: np.ndarray, asp: float = 1.7778) -> np.ndarray:
+        rad = np.arctan2((pc[:, 1] - pb[:, 1]) * asp, pc[:, 0] - pb[:, 0]) - np.arctan2((pa[:, 1] - pb[:, 1]) * asp, pa[:, 0] - pb[:, 0])
+        ang = np.abs(np.degrees(rad))
+        return np.where(ang > 180.0, 360.0 - ang, ang)
+
+    sh_abd_max = moving_average_filter(
+        np.maximum(_vec_ang_deg(l_hip, l_sh, l_el), _vec_ang_deg(r_hip, r_sh, r_el)) / 180.0,
+        max(3, int(float(fps) * 0.12) | 1),
+    )
+
+    win_rep = max(13, int(round(float(fps) * 0.95)))
+    el_norm = base[:, 0]
+    local_min_el = minimum_filter1d(el_norm, size=win_rep, mode="nearest")
+    local_max_el = maximum_filter1d(el_norm, size=win_rep, mode="nearest")
+
+    extra = np.zeros((n_frames, n_extra), dtype=np.float32)
     extra[:, 0] = np.abs(l_sh[:, 1] - r_sh[:, 1]) / torso_len
     extra[:, 1] = np.abs(l_hip[:, 1] - r_hip[:, 1]) / torso_len
     extra[:, 2] = np.abs(l_el[:, 1] - r_el[:, 1]) / torso_len
     extra[:, 3] = np.max(np.abs(base[:, 5:10]), axis=1)
+    extra[:, 4] = np.clip(np.abs(l_el[:, 0] - r_el[:, 0]) / np.maximum(0.05, np.abs(l_sh[:, 0] - r_sh[:, 0])), 0.0, 3.5)
+    extra[:, 5] = np.clip((lean_deg - base_lean) / 30.0, -2.0, 2.0)
+    extra[:, 6] = np.clip(np.abs(slean_deg - base_slean) / 30.0, 0.0, 2.0)
+    extra[:, 7] = np.clip((base_hip_y - hip_mid[:, 1]) / max(0.08, med_tlen), -1.0, 1.0)
+    extra[:, 8] = sh_abd_max
+    extra[:, 9] = local_min_el
+    extra[:, 10] = local_max_el
+    extra[:, 11] = local_max_el - local_min_el
 
     combined = np.concatenate([base, extra], axis=1)
     return np.nan_to_num(combined, nan=0.0, posinf=1.0, neginf=-1.0).astype(np.float32)
@@ -1229,16 +1435,17 @@ def build_sliding_windows(
 if TORCH_AVAILABLE:
     class ExerciseClassifierNet(nn.Module):
         """
-        Model A — 1D-CNN + Pencere İstatistiksel MLP Hibrit Egzersiz Sınıflandırma Ağı.
-        Girdi: (B, 30, 18) zaman penceresi; içerde bakış açısından bağımsız 14 kanal seçilir.
+        Model A — 1D-CNN + Pencere İstatistiksel MLP Hibrit Egzersiz Sınıflandırma Ağı (v5.0 - 8 Sınıf).
+        Girdi: (B, 50, 21) 30-FPS normalize zaman penceresi; içerde bakış açısından bağımsız 19 kanal seçilir.
+        GroupNorm + LayerNorm kullanarak batch istatistiklerine aşırı uyumu (overfitting) önler.
         """
 
         def __init__(
             self,
-            input_dim: int = 18,
-            num_classes: int = 4,
+            input_dim: int = 21,
+            num_classes: int = 8,
             view_inv_indices: Optional[List[int]] = None,
-            dropout_p: float = 0.30
+            dropout_p: float = 0.42
         ) -> None:
             super().__init__()
             idx_list = view_inv_indices if view_inv_indices is not None else list(VIEW_INVARIANT_INDICES)
@@ -1246,23 +1453,23 @@ if TORCH_AVAILABLE:
             d = len(idx_list)
 
             self.conv = nn.Sequential(
-                nn.Conv1d(d, 24, kernel_size=5, padding=2),
-                nn.BatchNorm1d(24),
+                nn.Conv1d(d, 20, kernel_size=5, padding=2),
+                nn.GroupNorm(4, 20),
                 nn.GELU(),
                 nn.Dropout(dropout_p),
-                nn.Conv1d(24, 32, kernel_size=3, padding=1),
-                nn.BatchNorm1d(32),
+                nn.Conv1d(20, 24, kernel_size=3, padding=1),
+                nn.GroupNorm(4, 24),
                 nn.GELU(),
                 nn.Dropout(dropout_p),
             )
             self.stat_fc = nn.Sequential(
-                nn.Linear(d * 4, 24),
-                nn.BatchNorm1d(24),
+                nn.Linear(d * 5, 32),
+                nn.LayerNorm(32),
                 nn.GELU(),
                 nn.Dropout(dropout_p),
             )
             self.head = nn.Sequential(
-                nn.Linear(32 * 2 + 24, 32),
+                nn.Linear(24 * 2 + 32, 32),
                 nn.GELU(),
                 nn.Dropout(dropout_p),
                 nn.Linear(32, num_classes),
@@ -1272,11 +1479,14 @@ if TORCH_AVAILABLE:
             xv = x.index_select(2, self.feat_idx)
             c = self.conv(xv.transpose(1, 2))
             pooled = torch.cat([c.mean(dim=2), c.max(dim=2).values], dim=1)
+            mx = xv.max(dim=1).values
+            mn = xv.min(dim=1).values
             stats = torch.cat([
                 xv.mean(dim=1),
                 xv.std(dim=1, unbiased=False),
-                xv.min(dim=1).values,
-                xv.max(dim=1).values,
+                mn,
+                mx,
+                mx - mn,
             ], dim=1)
             s = self.stat_fc(stats)
             return self.head(torch.cat([pooled, s], dim=1))
@@ -1284,22 +1494,22 @@ if TORCH_AVAILABLE:
 
     class FormQualityClassifierNet(nn.Module):
         """
-        Model B — Kare Bazlı Biyomekanik Form Doğruluk Sınıflandırma Ağı (Doğru vs Hatalı Form).
-        Girdi: (B, 22) kare bazlı biyomekanik öznitelik vektörü.
+        Model B — Kare Bazlı Biyomekanik Form Doğruluk Sınıflandırma Ağı (Doğru vs Hatalı Form, v5.0).
+        Girdi: (B, 33) zamansal bağlam ve biyomekanik öznitelik vektörü.
         """
 
-        def __init__(self, input_dim: int = 22, num_classes: int = 2) -> None:
+        def __init__(self, input_dim: int = 33, num_classes: int = 2) -> None:
             super().__init__()
             self.net = nn.Sequential(
-                nn.Linear(input_dim, 64),
-                nn.BatchNorm1d(64),
+                nn.Linear(input_dim, 96),
+                nn.LayerNorm(96),
                 nn.GELU(),
                 nn.Dropout(0.25),
-                nn.Linear(64, 32),
-                nn.BatchNorm1d(32),
+                nn.Linear(96, 48),
+                nn.LayerNorm(48),
                 nn.GELU(),
                 nn.Dropout(0.20),
-                nn.Linear(32, num_classes),
+                nn.Linear(48, num_classes),
             )
 
         def forward(self, x: "torch.Tensor") -> "torch.Tensor":
@@ -1332,8 +1542,9 @@ class TrainedModelInferenceAgent:
         self.form_mean: Optional[np.ndarray] = None
         self.form_std: Optional[np.ndarray] = None
         self.class_names: List[str] = list(EXERCISE_CLASSES)
-        self.window_size: int = 30
+        self.window_size: int = 50
         self.stride: int = 5
+        self.target_fps: float = 30.0
         self.training_summary: Dict[str, Any] = {}
         self.reload_model()
 
@@ -1344,27 +1555,33 @@ class TrainedModelInferenceAgent:
         try:
             ckpt = torch.load(self.model_path, map_location="cpu", weights_only=False)
             self.class_names = list(ckpt.get("class_names", EXERCISE_CLASSES))
-            self.window_size = int(ckpt.get("window_size", 30))
+            self.window_size = int(ckpt.get("window_size", 50))
             self.stride = int(ckpt.get("stride", 5))
+            self.target_fps = float(ckpt.get("target_fps", 30.0))
 
             ex_cfg = ckpt.get("exercise_model_config", {})
+            ex_input_dim = int(ex_cfg.get("input_dim", len(BIOMECH_FEATURE_NAMES)))
+            ex_num_classes = int(ex_cfg.get("num_classes", len(self.class_names)))
             ex_model = ExerciseClassifierNet(
-                input_dim=int(ex_cfg.get("input_dim", 18)),
-                num_classes=int(ex_cfg.get("num_classes", len(self.class_names))),
+                input_dim=ex_input_dim,
+                num_classes=ex_num_classes,
                 view_inv_indices=ex_cfg.get("view_inv_indices", VIEW_INVARIANT_INDICES),
-                dropout_p=float(ex_cfg.get("dropout_p", 0.30)),
+                dropout_p=float(ex_cfg.get("dropout_p", 0.42)),
             )
             ex_model.load_state_dict(ckpt["exercise_model_state_dict"])
             ex_model.eval()
 
             form_cfg = ckpt.get("form_model_config", {})
+            form_input_dim = int(form_cfg.get("input_dim", len(BIOMECH_FEATURE_NAMES) + len(FORM_EXTRA_FEATURE_NAMES)))
             form_model = FormQualityClassifierNet(
-                input_dim=int(form_cfg.get("input_dim", 22)),
+                input_dim=form_input_dim,
                 num_classes=int(form_cfg.get("num_classes", 2)),
             )
             form_model.load_state_dict(ckpt["form_model_state_dict"])
             form_model.eval()
 
+            self.ex_input_dim = ex_input_dim
+            self.form_input_dim = form_input_dim
             self.exercise_model = ex_model
             self.form_model = form_model
             self.ex_mean = np.asarray(ckpt["ex_norm_mean"], dtype=np.float32)
@@ -1382,22 +1599,28 @@ class TrainedModelInferenceAgent:
     def predict_exercise_and_form(
         self,
         all_keypoints: List[List[Tuple[int, float, float, float, float]]],
-        angles_dict: Dict[str, Any]
+        angles_dict: Dict[str, Any],
+        fps: float = 30.0
     ) -> Optional[Dict[str, Any]]:
         if not self.is_loaded or self.exercise_model is None or self.form_model is None:
             return None
         if len(all_keypoints) == 0:
             return None
 
-        feats_18 = extract_biomechanical_feature_matrix(all_keypoints, angles_dict)
-        windows = build_sliding_windows(feats_18, window_size=self.window_size, stride=self.stride)
+        feats_base = extract_biomechanical_feature_matrix(all_keypoints, angles_dict, fps=fps)
+        if feats_base.shape[1] != getattr(self, "ex_input_dim", feats_base.shape[1]):
+            return None
+        feats_resampled = resample_features_to_target_fps(feats_base, fps=fps, target_fps=self.target_fps)
+        windows = build_sliding_windows(feats_resampled, window_size=self.window_size, stride=self.stride)
         if len(windows) == 0:
             return None
 
         win_norm = (windows - self.ex_mean) / np.maximum(self.ex_std, 1e-5)
 
-        feats_22 = extract_form_feature_matrix(all_keypoints, angles_dict, base_features=feats_18)
-        form_norm = (feats_22 - self.form_mean) / np.maximum(self.form_std, 1e-5)
+        feats_form = extract_form_feature_matrix(all_keypoints, angles_dict, base_features=feats_base, fps=fps)
+        if feats_form.shape[1] != getattr(self, "form_input_dim", feats_form.shape[1]):
+            return None
+        form_norm = (feats_form - self.form_mean) / np.maximum(self.form_std, 1e-5)
 
         with torch.no_grad():
             ex_logits = self.exercise_model(torch.from_numpy(win_norm))
@@ -1807,7 +2030,7 @@ class PoseAndKinematicPipeline:
             wrist_y_diff_deg = (abs(l_wr[1] - r_wr[1]) / sh_len) * 20.0
             asym_deg = 0.35 * min(16.0, abs(l_el_deg - r_el_deg)) + 0.65 * wrist_y_diff_deg
 
-        if camera_view == "FRONT":
+        if camera_view in ("FRONT", "REAR"):
             sh_w = max(0.08, abs(l_sh[0] - r_sh[0]))
             wr_span_ratio = abs(l_wr[0] - r_wr[0]) / sh_w
             chest_fly_deg = float(np.clip(32.0 + wr_span_ratio * 42.0, 42.0, 152.0))
@@ -1819,10 +2042,16 @@ class PoseAndKinematicPipeline:
             chest_fly_deg = float(np.clip(48.0 + reach_ratio * 78.0, 45.0, 152.0))
 
         lean_deviation = max(0.0, vertical_lean - ref_lean)
-        if "Triceps Pushdown" in predicted_ex:
-            hip_knee_angle = calculate_angle_atan2(sh_mid, hip_mid, kn_mid, aspect_hw)
-            dev_angle = 176.0 - lean_deviation * 1.45
-            hip_torso_deg = float(np.clip(min(hip_knee_angle + 8.0, dev_angle), 125.0, 180.0))
+        t_len_body = max(0.08, math.hypot(sh_mid[0] - hip_mid[0], (sh_mid[1] - hip_mid[1]) * 1.35))
+        hip_to_knee_dy_frame = (kn_mid[1] - hip_mid[1]) / t_len_body
+        if ("Triceps" in predicted_ex or "Pushdown" in predicted_ex or "Dip" in predicted_ex):
+            if hip_to_knee_dy_frame >= 0.38:
+                hip_knee_angle = calculate_angle_atan2(sh_mid, hip_mid, kn_mid, aspect_hw)
+                dev_angle = 176.0 - lean_deviation * 1.45
+                hip_torso_deg = float(np.clip(min(hip_knee_angle + 8.0, dev_angle), 125.0, 180.0))
+            else:
+                # Oturarak Triceps Dip'te diz-kalça açısı doğal olarak ~100° olduğu için ayakta bel açısı kontrolü yapılmaz
+                hip_torso_deg = float(np.clip(176.0 - lean_deviation * 1.15, 135.0, 180.0))
         else:
             hip_torso_deg = float(np.clip(176.0 - lean_deviation * 1.15, 135.0, 180.0))
 
@@ -1853,7 +2082,7 @@ class PoseAndKinematicPipeline:
         eff_fps = max(1.0, fps / max(1, self.frame_skip))
 
         predicted_ex, confidence, primary_joint, camera_view, features = ExerciseActionRecognitionAgent.classify_exercise_and_view(
-            all_keypoints, eff_fps
+            all_keypoints, eff_fps, aspect_hw=aspect_hw
         )
 
         raw_Elbow_arr = np.zeros(n_frames, dtype=np.float64)
@@ -1863,18 +2092,57 @@ class PoseAndKinematicPipeline:
         raw_Knee_arr = np.zeros(n_frames, dtype=np.float64)
         asym_deg_arr = np.zeros(n_frames, dtype=np.float64)
         vertical_leans = np.zeros(n_frames, dtype=np.float64)
+        signed_leans = np.zeros(n_frames, dtype=np.float64)
+        sh_abd_arr = np.zeros(n_frames, dtype=np.float64)
+        el_above_sh_arr = np.zeros(n_frames, dtype=np.float64)
+        el_w_ratio_arr = np.zeros(n_frames, dtype=np.float64)
+        forearm_tilt_arr = np.zeros(n_frames, dtype=np.float64)
+        hip_y_arr = np.zeros(n_frames, dtype=np.float64)
+        hip_kn_vis_arr = np.zeros(n_frames, dtype=np.float64)
+        torso_len_arr = np.zeros(n_frames, dtype=np.float64)
 
         for i in range(n_frames):
             kp = all_keypoints[i]
             l_sh, r_sh = (kp[11][1], kp[11][2]), (kp[12][1], kp[12][2])
+            l_el, r_el = (kp[13][1], kp[13][2]), (kp[14][1], kp[14][2])
+            l_wr, r_wr = (kp[15][1], kp[15][2]), (kp[16][1], kp[16][2])
             l_hip, r_hip = (kp[23][1], kp[23][2]), (kp[24][1], kp[24][2])
             sh_mid = (0.5 * (l_sh[0] + r_sh[0]), 0.5 * (l_sh[1] + r_sh[1]))
             hip_mid = (0.5 * (l_hip[0] + r_hip[0]), 0.5 * (l_hip[1] + r_hip[1]))
-            torso_dx = abs(sh_mid[0] - hip_mid[0])
-            torso_dy = max(0.03, abs(hip_mid[1] - sh_mid[1]) * aspect_hw)
-            vertical_leans[i] = math.degrees(math.atan2(torso_dx, torso_dy))
 
-        baseline_lean = float(np.median(vertical_leans[:max(5, n_frames // 2)])) if n_frames > 0 else 0.0
+            t_dx = sh_mid[0] - hip_mid[0]
+            t_dy = max(0.03, abs(hip_mid[1] - sh_mid[1]) * aspect_hw)
+            vertical_leans[i] = math.degrees(math.atan2(abs(t_dx), t_dy))
+            signed_leans[i] = math.degrees(math.atan2(t_dx, t_dy))
+            t_len = max(0.08, math.hypot(sh_mid[0] - hip_mid[0], (sh_mid[1] - hip_mid[1]) * 1.35))
+            torso_len_arr[i] = t_len
+            hip_y_arr[i] = hip_mid[1]
+            hip_kn_vis_arr[i] = min(kp[23][4], kp[24][4], kp[25][4], kp[26][4])
+
+            l_sh_a = calculate_angle_atan2(l_hip, l_sh, l_el, aspect_hw)
+            r_sh_a = calculate_angle_atan2(r_hip, r_sh, r_el, aspect_hw)
+            if camera_view == "SIDE_LEFT":
+                sh_abd_arr[i] = l_sh_a
+                el_above_sh_arr[i] = (l_sh[1] - l_el[1]) / t_len
+                forearm_tilt_arr[i] = math.degrees(math.atan2(abs(l_wr[0] - l_el[0]), max(0.02, (l_el[1] - l_wr[1]) * aspect_hw)))
+            elif camera_view == "SIDE_RIGHT":
+                sh_abd_arr[i] = r_sh_a
+                el_above_sh_arr[i] = (r_sh[1] - r_el[1]) / t_len
+                forearm_tilt_arr[i] = math.degrees(math.atan2(abs(r_wr[0] - r_el[0]), max(0.02, (r_el[1] - r_wr[1]) * aspect_hw)))
+            else:
+                sh_abd_arr[i] = 0.5 * (l_sh_a + r_sh_a)
+                el_above_sh_arr[i] = 0.5 * ((l_sh[1] - l_el[1]) + (r_sh[1] - r_el[1])) / t_len
+                ft_l = math.degrees(math.atan2(abs(l_wr[0] - l_el[0]), max(0.02, (l_el[1] - l_wr[1]) * aspect_hw)))
+                ft_r = math.degrees(math.atan2(abs(r_wr[0] - r_el[0]), max(0.02, (r_el[1] - r_wr[1]) * aspect_hw)))
+                forearm_tilt_arr[i] = 0.5 * (ft_l + ft_r)
+            el_w_ratio_arr[i] = abs(l_el[0] - r_el[0]) / max(0.05, abs(l_sh[0] - r_sh[0]))
+
+        q_end = max(5, n_frames // 4)
+        early_leans = vertical_leans[:q_end]
+        if n_frames > 0 and np.any(early_leans > 45.0):
+            baseline_lean = float(np.median(early_leans[early_leans > 45.0]))
+        else:
+            baseline_lean = float(np.median(vertical_leans[:max(5, n_frames // 2)])) if n_frames > 0 else 0.0
 
         for i in range(n_frames):
             ang = self.compute_single_frame_angles(
@@ -1898,6 +2166,13 @@ class PoseAndKinematicPipeline:
         sm_HipTorso = moving_average_filter(raw_HipTorso_arr, win_size)
         sm_Knee = moving_average_filter(raw_Knee_arr, win_size)
         sm_Asym = moving_average_filter(asym_deg_arr, max(3, win_size // 2))
+        sm_Lean = moving_average_filter(vertical_leans, win_size)
+        sm_SignedLean = moving_average_filter(signed_leans, win_size)
+        sm_ShAbd = moving_average_filter(sh_abd_arr, max(3, win_size // 2))
+        sm_ElAboveSh = moving_average_filter(el_above_sh_arr, max(3, win_size // 2))
+        sm_ElWRatio = moving_average_filter(el_w_ratio_arr, max(3, win_size // 2))
+        sm_ForearmTilt = moving_average_filter(forearm_tilt_arr, max(3, win_size // 2))
+        sm_HipY = moving_average_filter(hip_y_arr, win_size)
 
         if "Shoulder Press" in predicted_ex and n_frames > 5:
             el_rom = float(np.percentile(sm_Elbow, 95) - np.percentile(sm_Elbow, 5))
@@ -1921,12 +2196,17 @@ class PoseAndKinematicPipeline:
         has_ml = getattr(self, "ml_agent", None) is not None and self.ml_agent.is_loaded
         if has_ml and n_frames >= 5:
             angles_for_ml = {j_name: s_arr for j_name, (_, s_arr) in joint_map.items()}
-            ml_res = self.ml_agent.predict_exercise_and_form(all_keypoints, angles_for_ml)
+            ml_res = self.ml_agent.predict_exercise_and_form(all_keypoints, angles_for_ml, fps=eff_fps)
             if ml_res is not None:
                 ml_predicted_ex = str(ml_res["ml_predicted_exercise"])
                 ml_confidence = float(ml_res["ml_confidence"])
                 ml_form_score = float(ml_res["ml_form_score"])
-                if predicted_ex in EXERCISE_CLASSES and ml_res.get("class_probs") is not None:
+                if (
+                    predicted_ex in EXERCISE_CLASSES
+                    and ml_res.get("class_probs") is not None
+                    and len(ml_res["class_probs"]) == len(EXERCISE_CLASSES)
+                    and list(self.ml_agent.class_names) == list(EXERCISE_CLASSES)
+                ):
                     rule_probs = np.full(
                         len(EXERCISE_CLASSES),
                         (1.0 - confidence) / max(1, len(EXERCISE_CLASSES) - 1),
@@ -1950,7 +2230,7 @@ class PoseAndKinematicPipeline:
         )
 
         cam_mot = bg_cam_motion if bg_cam_motion is not None else np.zeros(n_frames, dtype=np.float64)
-        form_score, form_status, form_warnings, valid_mask, frame_reasons = self._evaluate_biomechanical_form(
+        form_score, form_status, form_warnings, valid_mask, frame_reasons, frame_parts = self._evaluate_biomechanical_form(
             predicted_exercise=predicted_ex,
             camera_view=camera_view,
             primary_smooth=primary_smooth,
@@ -1958,7 +2238,19 @@ class PoseAndKinematicPipeline:
             sm_knee=sm_Knee,
             sm_asym=sm_Asym,
             bg_cam_motion=cam_mot,
-            fps=eff_fps
+            fps=eff_fps,
+            peaks=peaks,
+            troughs=troughs,
+            sm_lean=sm_Lean,
+            sm_signed_lean=sm_SignedLean,
+            baseline_lean=baseline_lean,
+            sm_sh_abd=sm_ShAbd,
+            sm_el_above_sh=sm_ElAboveSh,
+            sm_el_w_ratio=sm_ElWRatio,
+            sm_forearm_tilt=sm_ForearmTilt,
+            sm_hip_y=sm_HipY,
+            hip_kn_vis=hip_kn_vis_arr,
+            med_torso_len=float(np.median(torso_len_arr)) if n_frames > 0 else 0.25,
         )
 
         angle_records = {}
@@ -1990,6 +2282,9 @@ class PoseAndKinematicPipeline:
             torso_signal=sm_HipTorso,
             asymmetry_signal=sm_Asym,
             frame_error_reasons=frame_reasons,
+            frame_error_parts=frame_parts,
+            shoulder_abd_signal=sm_ShAbd,
+            forearm_tilt_signal=sm_ForearmTilt,
             features=features,
             camera_view=camera_view,
             active_model_info=get_active_engine_Summary(self.engine_mode, include_ml=has_ml),
@@ -2120,48 +2415,176 @@ class PoseAndKinematicPipeline:
         sm_knee: np.ndarray,
         sm_asym: np.ndarray,
         bg_cam_motion: np.ndarray,
-        fps: float
-    ) -> Tuple[float, str, List[str], np.ndarray, List[str]]:
+        fps: float,
+        peaks: Optional[List[int]] = None,
+        troughs: Optional[List[int]] = None,
+        sm_lean: Optional[np.ndarray] = None,
+        sm_signed_lean: Optional[np.ndarray] = None,
+        baseline_lean: float = 0.0,
+        sm_sh_abd: Optional[np.ndarray] = None,
+        sm_el_above_sh: Optional[np.ndarray] = None,
+        sm_el_w_ratio: Optional[np.ndarray] = None,
+        sm_forearm_tilt: Optional[np.ndarray] = None,
+        sm_hip_y: Optional[np.ndarray] = None,
+        hip_kn_vis: Optional[np.ndarray] = None,
+        med_torso_len: float = 0.25,
+    ) -> Tuple[float, str, List[str], np.ndarray, List[str], List[str]]:
         """
-        Ajan 4: Her bir kareyi yapılan egzersize özgü biyomekanik kriterlere göre denetler:
-        1. Gövde/Bel Stabilitesi: hip_torso_angle < 150° ise sadece Gövde/Bel çizgileri kırmızı yanar.
-        2. Sağ-Sol Kol Simetrisi (Ön çekimlerde): sm_asym > 13.5° ise sadece Kollar kırmızı yanar.
-        3. Kontrolsüz Savurma / Tempo İhlali: Normal itiş hızının çok üzerinde ani savurma varsa uyarır.
-        Doğru yapılan tekrarlarda gereksiz yere kırmızı hata üretmez; tüm uzuvlar yeşil kalır.
+        Ajan 4 (v5.0): Her bir kareyi yapılan egzersize özgü biyomekanik kriterlere göre denetler:
+        1. Gövde/Bel Stabilitesi (Standing Pushdown): hip_torso_angle < 150° -> Gövde KIRMIZI.
+        2. Sağ-Sol Kol Simetrisi (FRONT / REAR): sm_asym > 14.5° -> Kollar KIRMIZI.
+        3. Göğüs İtiş T-Press / Omuz Sıkışma (FRONT Chest Press): dirsekler aşırı açık & yüksek -> Kollar/Omuz KIRMIZI.
+        4. Göğüs İtiş Kalça Kaldırma / Köprüleme (SIDE Bench Press): bel/kalça sehpada yükselir -> Gövde/Bel KIRMIZI.
+        5. Düz Bench Yarım Tekrar & Önkol Hiza Sapması (Flat Bench Press): yetersiz ROM veya dikey önkol sapması -> Kollar KIRMIZI.
+        6. Sırt Kürek Aşırı Gövde Salınımı (Seated Row): gövde ileri-geri savrulması -> Gövde/Bel KIRMIZI.
+        7. Kontrolsüz Hızlı Savurma / Tempo İhlali.
         """
         n = len(primary_smooth)
         valid_mask = np.ones(n, dtype=int)
         frame_reasons = ["İdeal Biyomekanik Form (Yeşil İskelet)" for _ in range(n)]
+        frame_parts = ["NONE" for _ in range(n)]
 
         ang_vel = np.abs(np.gradient(primary_smooth)) * fps if n > 2 else np.zeros(n)
         vel_thresh = max(210.0, float(np.percentile(ang_vel, 98.5)) + 65.0) if n > 2 else 250.0
 
         torso_thresh = 150.0
-        asym_thresh = 14.5 if camera_view == "FRONT" else 999.0
+        asym_thresh = 14.5 if camera_view in ("FRONT", "REAR") else 999.0
+
+        is_chest_press = ("Chest Press" in predicted_exercise or "Bench Press" in predicted_exercise)
+        is_flat_bench = ("Flat Barbell Bench Press" in predicted_exercise)
+        is_row = ("Row" in predicted_exercise)
+
+        # Yarım tekrar maskesi (Flat Bench Press)
+        half_rep_mask = np.zeros(n, dtype=bool)
+        if is_flat_bench and troughs:
+            pad = max(12, int(fps * 0.50))
+            pks_list = list(peaks or [])
+            for t in troughs:
+                prev_p = max([p for p in pks_list if p < t], default=None)
+                next_p = min([p for p in pks_list if p > t], default=None)
+                ref_pk = max([primary_smooth[p] for p in (prev_p, next_p) if p is not None], default=float(np.max(primary_smooth)))
+                rep_rom = ref_pk - float(primary_smooth[t])
+                if float(primary_smooth[t]) > 60.0 or rep_rom < 85.0:
+                    half_rep_mask[max(0, t - pad):min(n, t + pad + 1)] = True
+
+        # Bazal kalça ve gövde referansı (Bench köprüleme & Row salınım)
+        q_end = max(5, n // 4)
+        base_hip_y = 0.5
+        if sm_hip_y is not None and n > 0:
+            if sm_lean is not None and np.any(sm_lean[:q_end] > 45.0):
+                base_hip_y = float(np.median(sm_hip_y[:q_end][sm_lean[:q_end] > 45.0]))
+            else:
+                base_hip_y = float(np.median(sm_hip_y[:q_end]))
+
+        base_signed_lean = float(np.median(sm_signed_lean[:q_end])) if (sm_signed_lean is not None and n > 0) else 0.0
 
         torso_fail_count = 0
         asym_fail_count = 0
         tempo_fail_count = 0
+        tpress_fail_count = 0
+        bridge_fail_count = 0
+        bench_fail_count = 0
+        row_fail_count = 0
 
         for i in range(n):
+            reasons_i: List[str] = []
+            has_torso = False
+            has_arms = False
+
             if sm_hip_torso[i] < torso_thresh:
-                valid_mask[i] = 0
-                frame_reasons[i] = f"Bel/Gövde Eğimi Bozuldu ({sm_hip_torso[i]:.1f}° < {torso_thresh:.0f}°)"
+                reasons_i.append(f"Bel/Govde Egimi Bozuldu ({sm_hip_torso[i]:.1f} < {torso_thresh:.0f})")
+                has_torso = True
                 torso_fail_count += 1
-            elif sm_asym[i] > asym_thresh:
-                valid_mask[i] = 0
-                frame_reasons[i] = f"Sağ-Sol Kol Simetri Sapması ({sm_asym[i]:.1f}° > {asym_thresh:.1f}°)"
+
+            if (
+                is_chest_press
+                and camera_view == "FRONT"
+                and sm_sh_abd is not None
+                and sm_el_w_ratio is not None
+                and primary_smooth[i] < 108.0
+                and sm_sh_abd[i] > 88.0
+                and sm_el_w_ratio[i] > 1.85
+            ):
+                reasons_i.append("Dirsekler Asiri Acik / Omuz Sikisma Riski (T-Press)")
+                has_arms = True
+                tpress_fail_count += 1
+
+            if (
+                is_chest_press
+                and not is_flat_bench
+                and camera_view in ("SIDE_LEFT", "SIDE_RIGHT")
+                and baseline_lean >= 45.0
+                and sm_lean is not None
+                and sm_lean[i] > 45.0
+            ):
+                lean_dev = sm_lean[i] - baseline_lean
+                hip_lift = ((base_hip_y - sm_hip_y[i]) / max(0.08, med_torso_len)) if sm_hip_y is not None else 0.0
+                vis_ok = (hip_kn_vis[i] > 0.70) if hip_kn_vis is not None else True
+                if lean_dev > 6.0 or (vis_ok and hip_lift > 0.058):
+                    reasons_i.append("Kalca Sehpadan Kalkti / Bel Kopruleme")
+                    has_torso = True
+                    bridge_fail_count += 1
+
+            if is_flat_bench:
+                ft_bad = (sm_forearm_tilt is not None and primary_smooth[i] < 118.0 and sm_forearm_tilt[i] > 20.5)
+                over_collapse = (primary_smooth[i] < 22.0)
+                if half_rep_mask[i] or ft_bad or over_collapse:
+                    reasons_i.append("Yarim Tekrar (Yetersiz ROM) veya Onkol Hiza Bozulmasi")
+                    has_arms = True
+                    bench_fail_count += 1
+
+            if is_row and sm_lean is not None and sm_signed_lean is not None:
+                sway_dev = abs(sm_signed_lean[i] - base_signed_lean)
+                if sway_dev > 15.0 or sm_lean[i] > 27.0:
+                    reasons_i.append("Asiri Govde Salinimi / Bel Yuvarlama")
+                    has_torso = True
+                    row_fail_count += 1
+
+            if sm_asym[i] > asym_thresh:
+                reasons_i.append(f"Sag-Sol Kol Simetri Sapmasi ({sm_asym[i]:.1f} > {asym_thresh:.1f})")
+                has_arms = True
                 asym_fail_count += 1
-            elif ang_vel[i] > vel_thresh:
-                valid_mask[i] = 0
-                frame_reasons[i] = f"Kontrolsüz Hızlı Savurma / Tempo ({ang_vel[i]:.0f}°/sn)"
+
+            if not reasons_i and ang_vel[i] > vel_thresh:
+                reasons_i.append(f"Kontrolsuz Hizli Savurma / Tempo ({ang_vel[i]:.0f}/sn)")
+                has_arms = True
                 tempo_fail_count += 1
+
+            if reasons_i:
+                valid_mask[i] = 0
+                frame_reasons[i] = reasons_i[0]
+                if has_torso and has_arms:
+                    frame_parts[i] = "BOTH"
+                elif has_torso:
+                    frame_parts[i] = "TORSO"
+                else:
+                    frame_parts[i] = "ARMS"
 
         warnings: List[str] = []
         if torso_fail_count > 0:
             pct = (torso_fail_count / max(1, n)) * 100.0
             warnings.append(
                 f"Bel/Gövde Eğimi İhlali: {torso_fail_count} karede (%{pct:.1f}) gövde dikliği {torso_thresh:.0f}° altına düştü (Min: {np.min(sm_hip_torso):.1f}°)."
+            )
+        if tpress_fail_count > 0:
+            pct = (tpress_fail_count / max(1, n)) * 100.0
+            warnings.append(
+                f"Dirsekler Aşırı Açık / Omuz Sıkışma Riski (T-Press): {tpress_fail_count} karede (%{pct:.1f}) omuz abduksiyonu ve dirsek açıklığı güvenli sınırları aştı."
+            )
+        if bridge_fail_count > 0:
+            pct = (bridge_fail_count / max(1, n)) * 100.0
+            warnings.append(
+                f"Kalça Sehpadan Kalktı / Bel Köprüleme: {bridge_fail_count} karede (%{pct:.1f}) kalça ve gövde sehpada yukarı kalkarak bel köprülemesi oluşturdu."
+            )
+        if bench_fail_count > 0:
+            pct = (bench_fail_count / max(1, n)) * 100.0
+            warnings.append(
+                f"Yarım Tekrar (Yetersiz ROM) veya Önkol Hiza Bozulması: {bench_fail_count} karede (%{pct:.1f}) bar göğse inmeden dönüldü veya önkol dikey eksenden >20° saptı."
+            )
+        if row_fail_count > 0:
+            pct = (row_fail_count / max(1, n)) * 100.0
+            warnings.append(
+                f"Aşırı Gövde Salınımı / Bel Yuvarlama: {row_fail_count} karede (%{pct:.1f}) kürek çekişinde gövde öne-arkaya kontrolsüz savruldu."
             )
         if asym_fail_count > 0:
             pct = (asym_fail_count / max(1, n)) * 100.0
@@ -2180,12 +2603,14 @@ class PoseAndKinematicPipeline:
         if not warnings:
             warnings.append("Tüm karelerde eklem açıları, gövde dikliği, simetri ve hareket temposu ideal biyomekanik sınırlar içinde.")
 
-        if form_score >= 90.0 and torso_fail_count == 0:
+        major_errs = torso_fail_count + tpress_fail_count + bridge_fail_count + bench_fail_count + row_fail_count
+        has_major_err = major_errs >= max(3, int(0.03 * max(1, n)))
+        if form_score >= 90.0 and not has_major_err:
             form_status = f"KUSURSUZ / YÜKSEK FORM DOĞRULUĞU (%{form_score:.1f} Doğru)"
         else:
             form_status = f"BÖLGESEL FORM UYARISI (%{form_score:.1f} Doğru / %{100.0 - form_score:.1f} Hatalı)"
 
-        return form_score, form_status, warnings, valid_mask, frame_reasons
+        return form_score, form_status, warnings, valid_mask, frame_reasons, frame_parts
 
     def draw_annotated_frame(
         self,
@@ -2200,8 +2625,8 @@ class PoseAndKinematicPipeline:
         - YOLOv11-Pose + MediaPipe füzyonuyla çıkarılan gerçek anatomik iskeleti çizer.
         - Yan çekimlerde (SIDE_LEFT / SIDE_RIGHT) kameraya bakan yakın kolu ve bacağı ön planda net çizer,
           arkada kalan uzvun üst üste binip görüntüyü karmaşıklaştırmasını önler.
-        - Doğru uzuvları parlak YEŞİL, hatalı uzuvları KIRMIZI çizer.
-        - Yapılan harekete göre aktif eklemin (Dirsek, Omuz, Göğüs Açıklığı veya Diz) üzerinde açı yayını (arc) gösterir.
+        - Doğru uzuvları parlak YEŞİL, hatalı uzuvları bölgesel olarak KIRMIZI çizer.
+        - Yapılan harekete göre aktif eklemin üzerinde açı yayını (arc) gösterir.
         """
         if p_idx < 0 or p_idx >= len(all_keypoints):
             return frame, True, "Normal"
@@ -2215,8 +2640,14 @@ class PoseAndKinematicPipeline:
         is_valid = bool(valid_mask[p_idx]) if p_idx < len(valid_mask) else True
         reason = result.frame_error_reasons[p_idx] if p_idx < len(result.frame_error_reasons) else "İdeal Biyomekanik Form"
 
-        torso_bad = (p_idx < len(result.torso_signal) and result.torso_signal[p_idx] < 150.0)
-        arms_bad = (p_idx < len(result.asymmetry_signal) and result.asymmetry_signal[p_idx] > 13.5) or (not is_valid and not torso_bad)
+        err_parts = getattr(result, "frame_error_parts", [])
+        if p_idx < len(err_parts):
+            part = err_parts[p_idx]
+            torso_bad = part in ("TORSO", "BOTH")
+            arms_bad = part in ("ARMS", "BOTH")
+        else:
+            torso_bad = (p_idx < len(result.torso_signal) and result.torso_signal[p_idx] < 150.0)
+            arms_bad = (p_idx < len(result.asymmetry_signal) and result.asymmetry_signal[p_idx] > 13.5) or (not is_valid and not torso_bad)
 
         color_green = (50, 235, 75)     # Parlak Biyomekanik Yeşil (BGR)
         color_green_dark = (25, 130, 35)
@@ -2276,8 +2707,8 @@ class PoseAndKinematicPipeline:
                 cv2.line(frame, p1, p2, (15, 23, 42), 9, cv2.LINE_AA)
                 cv2.line(frame, p1, p2, seg_col, 5, cv2.LINE_AA)
 
-        # Ön çekimde omurga merkez hattını (Boyun -> Kalça Merkezi) yardımcı yeşil eksen olarak çiz
-        if cam_view == "FRONT" and 11 in kps and 12 in kps and 23 in kps and 24 in kps:
+        # Ön/Arka çekimde omurga merkez hattını (Boyun -> Kalça Merkezi) yardımcı eksen olarak çiz
+        if cam_view in ("FRONT", "REAR") and 11 in kps and 12 in kps and 23 in kps and 24 in kps:
             neck_pt = ((kps[11][0] + kps[12][0]) // 2, (kps[11][1] + kps[12][1]) // 2)
             hip_pt = ((kps[23][0] + kps[24][0]) // 2, (kps[23][1] + kps[24][1]) // 2)
             spine_col = color_red if torso_bad else color_green_dark
@@ -2300,48 +2731,56 @@ class PoseAndKinematicPipeline:
         # 4. Yapılan Harekete Göre Aktif Eklem Üzerinde Gerçek Açı Yayı (Arc) ve Derece Etiketi
         curr_angle = float(result.smoothed_signal[p_idx]) if p_idx < len(result.smoothed_signal) else 0.0
         arc_col = color_green if is_valid else color_red
+        arm_arc_col = color_red if arms_bad else color_green
         p_joint = result.primary_joint
 
         if p_joint == "chest_fly_angle":
-            # Pec Deck / Chest Fly: Göğüs açıklık açısını ve dirsek açısını göster
-            if cam_view == "FRONT" and 11 in kps and 12 in kps and 15 in kps and 16 in kps:
+            if cam_view in ("FRONT", "REAR") and 11 in kps and 12 in kps and 15 in kps and 16 in kps:
                 chest_v = ((kps[11][0] + kps[12][0]) // 2, (kps[11][1] + kps[12][1]) // 2)
-                draw_joint_angle_badge(frame, (kps[15][0], kps[15][1]), chest_v, (kps[16][0], kps[16][1]), curr_angle, arc_col, "ACIS: ")
+                draw_joint_angle_badge(frame, (kps[15][0], kps[15][1]), chest_v, (kps[16][0], kps[16][1]), curr_angle, arm_arc_col, "ACIS: ")
             elif cam_view == "SIDE_RIGHT" and 12 in kps and 16 in kps and 24 in kps:
-                draw_joint_angle_badge(frame, (kps[16][0], kps[16][1]), (kps[12][0], kps[12][1]), (kps[24][0], kps[24][1]), curr_angle, arc_col, "ACIS: ")
+                draw_joint_angle_badge(frame, (kps[16][0], kps[16][1]), (kps[12][0], kps[12][1]), (kps[24][0], kps[24][1]), curr_angle, arm_arc_col, "ACIS: ")
             elif cam_view == "SIDE_LEFT" and 11 in kps and 15 in kps and 23 in kps:
-                draw_joint_angle_badge(frame, (kps[15][0], kps[15][1]), (kps[11][0], kps[11][1]), (kps[23][0], kps[23][1]), curr_angle, arc_col, "ACIS: ")
+                draw_joint_angle_badge(frame, (kps[15][0], kps[15][1]), (kps[11][0], kps[11][1]), (kps[23][0], kps[23][1]), curr_angle, arm_arc_col, "ACIS: ")
 
         elif p_joint == "shoulder_angle":
-            # Seated Dumbbell Shoulder Press: Hem omuz hem dirsek açısını göster
-            if cam_view in ("FRONT", "SIDE_LEFT") and 11 in kps and 13 in kps and 23 in kps:
+            if cam_view in ("FRONT", "REAR", "SIDE_LEFT") and 11 in kps and 13 in kps and 23 in kps:
                 l_sh_a = calculate_angle_atan2((kps[23][2], kps[23][3]), (kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), l_sh_a, arc_col)
-            if cam_view in ("FRONT", "SIDE_RIGHT") and 12 in kps and 14 in kps and 24 in kps:
+                draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), l_sh_a, arm_arc_col)
+            if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and 12 in kps and 14 in kps and 24 in kps:
                 r_sh_a = calculate_angle_atan2((kps[24][2], kps[24][3]), (kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), r_sh_a, color_cyan)
-            # Dirsek açısını da yardımcı olarak göster
-            if cam_view in ("FRONT", "SIDE_RIGHT") and 12 in kps and 14 in kps and 16 in kps:
+                draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), r_sh_a, color_cyan if cam_view in ("FRONT", "REAR") else arm_arc_col)
+            if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and 12 in kps and 14 in kps and 16 in kps:
                 r_el_a = calculate_angle_atan2((kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), (kps[16][2], kps[16][3]), aspect_hw)
                 draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), (kps[16][0], kps[16][1]), r_el_a, color_yellow)
 
         elif p_joint == "knee_angle":
-            if cam_view in ("FRONT", "SIDE_LEFT") and 23 in kps and 25 in kps and 27 in kps:
+            if cam_view in ("FRONT", "REAR", "SIDE_LEFT") and 23 in kps and 25 in kps and 27 in kps:
                 draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[25][0], kps[25][1]), (kps[27][0], kps[27][1]), curr_angle, arc_col)
-            if cam_view in ("FRONT", "SIDE_RIGHT") and 24 in kps and 26 in kps and 28 in kps:
+            if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and 24 in kps and 26 in kps and 28 in kps:
                 draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[26][0], kps[26][1]), (kps[28][0], kps[28][1]), curr_angle, color_cyan)
 
         else:
-            # elbow_angle (Incline Chest Press, Cable Triceps Pushdown, Bicep Curl)
-            if cam_view in ("FRONT", "SIDE_LEFT") and 11 in kps and 13 in kps and 15 in kps:
+            # elbow_angle
+            el_pfx = "YARIM: " if ("Yarim" in reason and arms_bad) else ""
+            if cam_view in ("FRONT", "REAR", "SIDE_LEFT") and 11 in kps and 13 in kps and 15 in kps:
                 l_el_a = calculate_angle_atan2((kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), (kps[15][2], kps[15][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), (kps[15][0], kps[15][1]), l_el_a, arc_col)
-            if cam_view in ("FRONT", "SIDE_RIGHT") and 12 in kps and 14 in kps and 16 in kps:
+                draw_joint_angle_badge(frame, (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), (kps[15][0], kps[15][1]), l_el_a, arm_arc_col, el_pfx)
+            if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and 12 in kps and 14 in kps and 16 in kps:
                 r_el_a = calculate_angle_atan2((kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), (kps[16][2], kps[16][3]), aspect_hw)
-                col_r = arc_col if cam_view == "SIDE_RIGHT" else color_cyan
-                draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), (kps[16][0], kps[16][1]), r_el_a, col_r)
+                col_r = arm_arc_col if (cam_view == "SIDE_RIGHT" or arms_bad) else color_cyan
+                draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), (kps[16][0], kps[16][1]), r_el_a, col_r, el_pfx)
 
-        # Bel/Gövde hatası varsa Kalça ekleminde bel açısını da kırmızı yay ile göster
+        # T-Press omuz sıkışma hatası varsa omuzlarda kırmızı abduksiyon açısı yayını çiz
+        if arms_bad and "T-Press" in reason:
+            if 11 in kps and 13 in kps and 23 in kps:
+                l_abd = calculate_angle_atan2((kps[23][2], kps[23][3]), (kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), aspect_hw)
+                draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), l_abd, color_red, "OMUZ: ")
+            if 12 in kps and 14 in kps and 24 in kps:
+                r_abd = calculate_angle_atan2((kps[24][2], kps[24][3]), (kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), aspect_hw)
+                draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), r_abd, color_red, "OMUZ: ")
+
+        # Bel/Gövde / Köprüleme / Salınım hatası varsa Kalça ekleminde kırmızı yay göster
         torso_angle = float(result.torso_signal[p_idx]) if p_idx < len(result.torso_signal) else 175.0
         if torso_bad:
             if cam_view == "SIDE_RIGHT" and 12 in kps and 24 in kps and 26 in kps:
@@ -2349,7 +2788,7 @@ class PoseAndKinematicPipeline:
             elif 11 in kps and 23 in kps and 25 in kps:
                 draw_joint_angle_badge(frame, (kps[11][0], kps[11][1]), (kps[23][0], kps[23][1]), (kps[25][0], kps[25][1]), torso_angle, color_red, "BEL: ")
 
-        # Tekrar ilerleme sayacı (Tepe veya çukur noktasına göre)
+        # Tekrar ilerleme sayacı
         rep_events = sorted(result.peak_frames[:result.rep_count]) if len(result.peak_frames) >= result.rep_count else sorted(result.trough_frames[:result.rep_count])
         current_reps = sum(1 for rf in rep_events if p_idx >= rf)
 
@@ -2359,7 +2798,11 @@ class PoseAndKinematicPipeline:
         cv2.addWeighted(overlay, 0.80, frame, 0.20, 0, frame)
         cv2.rectangle(frame, (12, 12), (w - 12, 178), arc_col, 3)
 
-        view_tr = "ON PROFIL" if cam_view == "FRONT" else ("YAN PROFIL (SOL)" if cam_view == "SIDE_LEFT" else "YAN PROFIL (SAG)")
+        view_tr = (
+            "ON PROFIL" if cam_view == "FRONT"
+            else ("ARKA PROFIL" if cam_view == "REAR"
+            else ("YAN PROFIL (SOL)" if cam_view == "SIDE_LEFT" else "YAN PROFIL (SAG)"))
+        )
         cv2.putText(frame, _tr_to_ascii(f"HAREKET: {result.predicted_exercise[:36]}"), (26, 46),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.62, (255, 255, 255), 2, cv2.LINE_AA)
         cv2.putText(frame, f"TEKRAR: {current_reps} / {result.rep_count}  |  AKTIF ACI: {curr_angle:.1f} deg  |  GOVDE: {torso_angle:.1f} deg",
@@ -2699,7 +3142,7 @@ class LiveCameraThreadingSystem:
             torso_angle = ang["hip_torso_angle"]
             asym_deg = ang["asymmetry_deg"]
             torso_bad = torso_angle < 150.0
-            arms_bad = (self.live_camera_view == "FRONT" and asym_deg > 14.5)
+            arms_bad = (self.live_camera_view in ("FRONT", "REAR") and asym_deg > 14.5)
             is_valid = not (torso_bad or arms_bad)
 
             if torso_bad:
@@ -2856,7 +3299,7 @@ def run_batch_analysis(
     results: List[VideoAnalysisResult] = []
 
     print("=" * 100)
-    print(f"KAS ANALİZ SİSTEMİ v3.5 - ÇOKLU MODEL & OTONOM AJAN VİDEO ANALİZ RAPORU")
+    print(f"KAS ANALİZ SİSTEMİ v5.0 - ÇOKLU MODEL & OTONOM AJAN VİDEO ANALİZ RAPORU")
     print(f"Aktif Motorlar: {get_active_engine_Summary('HYBRID')}")
     print("=" * 100)
 

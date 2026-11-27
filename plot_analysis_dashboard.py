@@ -6,6 +6,58 @@ from matplotlib.figure import Figure
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from scipy.signal import find_peaks
 
+try:
+    from kas_analiz_sistemi import count_repetitions_find_peaks
+except Exception:
+    count_repetitions_find_peaks = None
+
+
+def _short_exercise_title(ex_name: str) -> str:
+    """Alt grafik başlıklarında kelime kesilmesini önleyen okunaklı egzersiz etiketi döndürür."""
+    low = (ex_name or "").lower()
+    if "pec deck" in low or "chest fly" in low:
+        return "Pec Deck / Chest Fly (Göğüs Açış)"
+    if "flat" in low or "düz sehpa" in low:
+        return "Flat Bench Press (Düz Sehpa)"
+    if "incline" in low or "chest press" in low:
+        return "Incline Chest Press (Üst Göğüs)"
+    if "shoulder press" in low:
+        return "Seated Shoulder Press (Omuz İtiş)"
+    if "pulldown" in low or "sırt çekiş" in low:
+        return "Lat Pulldown (Sırt Çekiş)"
+    if "row" in low or "kürek" in low:
+        return "Seated / T-Bar Row (Sırt Kürek)"
+    if "bicep" in low or "curl" in low:
+        return "Bicep / Hammer Curl (Ön Kol)"
+    if "triceps" in low or "pushdown" in low or "dip" in low:
+        return "Triceps Pushdown & Dip (Arka Kol)"
+    return (ex_name or "").strip()
+
+
+def _draw_bad_intervals(ax, ts: np.ndarray, valid_a: np.ndarray) -> None:
+    """Bitişik hatalı form bloklarını (valid_a == 0) ayrı ayrı kırmızı bant olarak çizer."""
+    bad = (valid_a == 0)
+    if not np.any(bad):
+        return
+    n = len(bad)
+    labeled = False
+    i = 0
+    while i < n:
+        if bad[i]:
+            j = i
+            while j + 1 < n and bad[j + 1]:
+                j += 1
+            t0 = float(ts[i])
+            t1 = float(ts[j]) if j > i else float(ts[i]) + (0.04 if len(ts) < 2 else float(np.median(np.diff(ts))))
+            ax.axvspan(
+                t0, t1, color="#FEE2E2", alpha=0.80,
+                label="Form Bozulmasi (Kirmizi)" if not labeled else None
+            )
+            labeled = True
+            i = j + 1
+        else:
+            i += 1
+
 
 def generate_analysis_dashboard(
     db_path: str = "antrenman_analiz.db",
@@ -90,10 +142,15 @@ def generate_analysis_dashboard(
             sm_a = np.array([r[2] for r in rows], dtype=np.float64)
             valid_a = np.array([r[3] for r in rows], dtype=int)
 
-            min_dist = max(4, int(max(1.0, fps) * 1.10))
-            prom = max(14.5, min(28.0, float(np.percentile(sm_a, 95) - np.percentile(sm_a, 5)) * 0.32)) if len(sm_a) > 5 else 15.0
-            peaks, _ = find_peaks(sm_a, distance=min_dist, prominence=prom)
-            troughs, _ = find_peaks(-sm_a, distance=min_dist, prominence=prom)
+            if count_repetitions_find_peaks is not None:
+                _, peaks, troughs = count_repetitions_find_peaks(
+                    sm_a, fps=fps, frame_skip=1, min_rep_duration_sec=1.10
+                )
+            else:
+                min_dist = max(4, int(max(1.0, fps) * 1.10))
+                prom = max(11.5, min(28.0, float(np.percentile(sm_a, 95) - np.percentile(sm_a, 5)) * 0.28)) if len(sm_a) > 5 else 15.0
+                peaks, _ = find_peaks(sm_a, distance=min_dist, prominence=prom)
+                troughs, _ = find_peaks(-sm_a, distance=min_dist, prominence=prom)
 
             color = palette.get(p_joint, "#1E40AF")
             ax.plot(ts, raw_a, color=color, alpha=0.25, linewidth=1.1, label="Ham Aci (atan2)")
@@ -104,15 +161,20 @@ def generate_analysis_dashboard(
             if len(troughs) > 0:
                 ax.scatter(ts[troughs], sm_a[troughs], color="#D97706", marker="^", s=45, zorder=5, label=f"Cukur ({len(troughs)})")
 
-            if np.any(valid_a == 0):
-                bad_ts = ts[valid_a == 0]
-                ax.axvspan(bad_ts[0], bad_ts[-1], color="#FEE2E2", alpha=0.75, label="Form Bozulmasi (Kirmizi)")
+            _draw_bad_intervals(ax, ts, valid_a)
 
-            ax.legend(loc="upper right", fontsize=7.5, framealpha=0.9)
+            y_min = float(min(np.min(raw_a), np.min(sm_a)))
+            y_max = float(max(np.max(raw_a), np.max(sm_a)))
+            y_rng = max(10.0, y_max - y_min)
+            ax.set_ylim(y_min - 0.06 * y_rng, y_max + 0.28 * y_rng)
+            ax.legend(
+                loc="upper right", ncol=2, fontsize=6.7,
+                framealpha=0.92, columnspacing=0.8, handletextpad=0.4
+            )
 
         ax.set_title(
-            f"{fname} | {(ex_name or '')[:34]}\nTekrar: {reps} Rep | ROM: {rom:.1f}° | Form: %{f_score:.1f}",
-            fontsize=9.5, fontweight="bold", color="#0F172A", pad=6
+            f"{fname} | {_short_exercise_title(ex_name or '')}\nTekrar: {reps} Rep | ROM: {rom:.1f}° | Form: %{f_score:.1f}",
+            fontsize=8.6, fontweight="bold", color="#0F172A", pad=6
         )
         ax.set_xlabel("Zaman (sn)", fontsize=8.5, color="#334155")
         ax.set_ylabel("Aci (Derece °)", fontsize=8.5, color="#334155")
@@ -127,25 +189,27 @@ def generate_analysis_dashboard(
     tot_angles_db = counts["angles"]
 
     summary_text = (
-        "3NF SQLITE VERİTABANI VE ÇOKLU MODEL ÖZETİ (v3.5)\n"
+        "3NF SQLITE VERİTABANI VE ÇOKLU MODEL ÖZETİ (v5.0)\n"
         "────────────────────────────────────────────────────\n"
-        "• Modeller: YOLOv11-Pose + MediaPipe PoseLandmarker\n"
-        "• Ajanlar : Ana Sporcu Seçici + Sensör Füzyon + Hareket Tanıma\n"
-        f"• İşlenen Video Sayısı: {n_vids} Antrenman Videosu ({tot_frames_db:,} Kare)\n"
+        "• Katman 1 : YOLOv11-Pose + MediaPipe PoseLandmarker\n"
+        "• Katman 2 : PyTorch (8 Sınıf Egzersiz + Form MLP)\n"
+        "• Ajanlar  : Sporcu Seçici + Füzyon + Tanıma + Form\n"
+        f"• İşlenen Video Sayısı: {n_vids} Video ({tot_frames_db:,} Kare)\n"
         f"• Veritabanı Boyutu   : {db_size_mb:.2f} MB\n"
         "• 3NF Tablo Kayıtları:\n"
-        f"   - videos    : {n_vids} video özeti ve hareket sınıflandırma\n"
+        f"   - videos    : {n_vids} video özeti (8 Egzersiz Sınıfı)\n"
         f"   - frames    : {tot_frames_db:,} zaman damgalı video karesi\n"
         f"   - keypoints : {tot_kps_db:,} adet 3B eklem (vis > 0.75)\n"
-        f"   - angles    : {tot_angles_db:,} adet trigonometrik (atan2) açı\n"
-        "• Bölgesel Form Analizi:\n"
-        "   - Doğru uzuvlar: Parlak Yeşil İskelet + Açı Yayı (Arc)\n"
-        "   - Hatalı uzuvlar: Bölgesel Kırmızı Uyarı (Bel < 150°)"
+        f"   - angles    : {tot_angles_db:,} adet trigonometrik açı\n"
+        "• Bölgesel Form Analizi (FRONT / REAR / SIDE):\n"
+        "   - Doğru uzuvlar: Parlak Yeşil İskelet + Açı Yayı\n"
+        "   - Hatalı uzuvlar: Bölgesel Kırmızı (Bel/T-Press/\n"
+        "     Köprüleme/Yarım Tekrar/Gövde Salınımı)"
     )
     ax_sum.text(
         0.02, 0.96, summary_text,
         transform=ax_sum.transAxes,
-        fontsize=8.6,
+        fontsize=8.3,
         verticalalignment="top",
         bbox=dict(boxstyle="round,pad=0.6", facecolor="#EFF6FF", edgecolor="#93C5FD", linewidth=1.5),
         family="DejaVu Sans Mono",
@@ -153,9 +217,9 @@ def generate_analysis_dashboard(
     )
 
     fig.suptitle(
-        "Bilgisayarlı Görü ve Zaman Serisi Analizi ile Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v3.5)\n"
-        "(YOLOv11-Pose + MediaPipe PoseLandmarker Çoklu Model Füzyonu ve scipy.signal.find_peaks Çıktıları)",
-        fontsize=13.0, fontweight="bold", color="#0F172A", y=0.99
+        "Bilgisayarlı Görü ve Zaman Serisi Analizi ile Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v5.0)\n"
+        "(YOLOv11-Pose + MediaPipe PoseLandmarker + Katman 2 PyTorch Füzyonu ve scipy.signal.find_peaks Çıktıları)",
+        fontsize=12.8, fontweight="bold", color="#0F172A", y=0.99
     )
     fig.tight_layout(rect=[0, 0, 1, 0.96])
     fig.savefig(output_path, dpi=150)

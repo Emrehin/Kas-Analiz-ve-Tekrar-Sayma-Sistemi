@@ -14,15 +14,15 @@
 | **Hazırlayan** | **Emre Durak** |
 | **Öğrenci Numarası** | **232511049** |
 | **Bölüm / Üniversite** | Bilgisayar Mühendisliği Bölümü, Kırşehir Ahi Evran Üniversitesi |
-| **Sürüm** | **v4.0** (İki Katmanlı Derin Öğrenme: Katman 1 MS COCO YOLOv11-Pose & MediaPipe + Katman 2 Kendi Veri Setimizle Eğitilen PyTorch 80-Epoch & 60-Epoch Modelleri, 5 Otonom Ajan ve Masaüstü GUI) |
+| **Sürüm** | **v5.0** (İki Katmanlı Derin Öğrenme: Katman 1 MS COCO YOLOv11-Pose & MediaPipe + Katman 2 24 Video / 19.619 Kareyle Eğitilen 8-Sınıf PyTorch 80-Epoch & 60-Epoch Modelleri, 5 Otonom Ajan ve Masaüstü GUI) |
 
 ---
 
 ## 1. Proje Özeti
 
-Bu projede, direnç antrenmanlarındaki (*Squat*, *Bicep Curl*, *Pec Deck / Machine Chest Fly*, *Incline Chest Press*, *Seated Dumbbell Shoulder Press*, *Cable Triceps Pushdown*) hareketlerin kayıtlı video dosyaları ve canlı kamera akışları üzerinden analiz edilerek **tekrar (rep) sayısının otonom olarak hesaplanması**, **egzersiz sınıfının ve kamera kadrajının (Ön / Yan profil) tanınması** ve **biyomekanik form bozukluklarının tespit edilmesi** amaçlanmaktadır.
+Bu projede, direnç antrenmanlarındaki **8 temel egzersiz sınıfı + Squat** (*Pec Deck / Machine Chest Fly*, *Incline / Machine Chest Press*, *Flat Barbell Bench Press*, *Seated Shoulder Press*, *Lat Pulldown*, *Seated Row / T-Bar Row*, *Dumbbell Bicep / Hammer Curl*, *Cable Triceps Pushdown & Dip*) hareketlerinin kayıtlı video dosyaları ve canlı kamera akışları üzerinden analiz edilerek **tekrar (rep) sayısının otonom olarak hesaplanması**, **egzersiz sınıfının ve kamera kadrajının (`FRONT` / `REAR` / `SIDE_LEFT` / `SIDE_RIGHT`) tanınması** ve **bölgesel biyomekanik form bozukluklarının tespit edilmesi** amaçlanmaktadır.
 
-Sistem, Bitirme Projesi Kaynak ve Yöntem Raporu doğrultusunda **iki dönemli (iki aşamalı)** bir mühendislik mimarisi üzerine tasarlanmış; **v4.0** sürümünde ise **İki Katmanlı Derin Öğrenme** (Katman 1 ön eğitimli poz kestirim modelleri + Katman 2 kendi 12 antrenman videomuzla eğitilen PyTorch 80-Epoch / 60-Epoch modelleri) ve **5 Otonom Ajan** yetenekleriyle tam kapsamlı bir masaüstü uygulamasına dönüştürülmüştür:
+Sistem, Bitirme Projesi Kaynak ve Yöntem Raporu doğrultusunda **iki dönemli (iki aşamalı)** bir mühendislik mimarisi üzerine tasarlanmış; **v5.0** sürümünde ise **İki Katmanlı Derin Öğrenme** (Katman 1 ön eğitimli poz kestirim modelleri + Katman 2 kendi 24 antrenman videomuzla eğitilen PyTorch 80-Epoch / 60-Epoch modelleri) ve **5 Otonom Ajan** yetenekleriyle tam kapsamlı bir masaüstü uygulamasına dönüştürülmüştür:
 
 1. **1. Dönem — Video İşleme Boru Hattı, 3NF SQLite Veritabanı ve Zaman Serisi Analizi:**
    - Sisteme yüklenen antrenman video dosyalarından (`OpenCV`) kareler okunur ve derin öğrenme tabanlı poz tahmin modelleriyle 3 boyutlu iskelet koordinatları çıkarılır.
@@ -30,8 +30,8 @@ Sistem, Bitirme Projesi Kaynak ve Yöntem Raporu doğrultusunda **iki dönemli (
    - Kaydedilen açı sinyalleri üzerinde hareketli ortalama (*Moving Average*) ve `scipy.signal.find_peaks` algoritmaları uygulanarak tekrar sayımı ve form doğruluk puanlaması yapılır.
 2. **2. Dönem — `threading` Tabanlı Canlı Kamera, Kendi Veri Setimizle PyTorch Eğitimi ve Anlık Form Geri Bildirimi:**
    - Dosya okuma yapısından gerçek zamanlı web kamerası (`WebCam`) akışına geçilerek, tampon (*buffer*) şişmesini ve görüntü gecikmesini (*latency*) sıfırlamak amacıyla **üretici-tüketici (*Producer-Consumer*) `threading` mimarisi** (`LiveCameraThreadingSystem`) ve Tkinter/OpenCV masaüstü arayüzü (`kas_analiz_arayuzu.py`) geliştirilmiştir.
-   - 3NF SQLite veritabanından çıkarılan 12 gerçek video / 4.581 karelik biyomekanik zaman serisi üzerinde kendi PyTorch modellerimiz (`ExerciseClassifierNet` 80-Epoch ve `FormQualityClassifierNet` 60-Epoch) eğitilmiş ve **Ajan 5 (`TrainedModelInferenceAgent`)** ile gerçek zamanlı çıkarım boru hattına entegre edilmiştir.
-   - Canlı akışta ve kayıtlı videolarda doğru eklemler parlak **YEŞİL**, biyomekanik sınırı ihlal eden uzuvlar ise bölgesel **KIRMIZI** renk ile anlık olarak ekrana çizilir (*render*).
+   - 3NF SQLite veritabanından çıkarılan **24 gerçek video / 19.619 karelik** biyomekanik zaman serisi üzerinde kendi PyTorch modellerimiz (`ExerciseClassifierNet` 80-Epoch 8-Sınıf ve `FormQualityClassifierNet` 60-Epoch) eğitilmiş ve **Ajan 5 (`TrainedModelInferenceAgent`)** ile gerçek zamanlı çıkarım boru hattına entegre edilmiştir.
+   - Canlı akışta ve kayıtlı videolarda doğru eklemler parlak **YEŞİL**, biyomekanik sınırı ihlal eden uzuvlar (bel/gövde eğimi, T-Press omuz sıkışması, sehpada bel köprüleme, yarım tekrar/önkol sapması, kürek salınımı) ise bölgesel **KIRMIZI** renk ile anlık olarak ekrana çizilir (*render*).
 
 ---
 
@@ -47,10 +47,10 @@ Kullanıcının antrenman verisi sistem içerisinde aşağıdaki uçtan uca tekn
 4. **Filtreleme ve Optimizasyon:** Düşük güvenilirlik skoruna sahip koordinatlar görünürlük filtresinden geçirilir; performans optimizasyonu için gerektiğinde kare atlama (*frame skipping*) uygulanır.
 5. **Trigonometrik İç Açı Hesaplama:** `atan2` fonksiyonu kullanılarak en-boy oranı (*aspect ratio*) düzeltmeli kritik eklem noktaları arasındaki iç açılar (omuz, dirsek, göğüs açıklığı, kalça-gövde, diz-ayak bileği) hesaplanır.
 6. **3NF Veritabanı Kaydı:** Elde edilen video meta verileri, kare indeksleri, eklem koordinatları ve eklem açıları SQLite veritabanında 3NF kurallarına uygun tablolarda (`videos`, `frames`, `keypoints`, `angles`) saklanır.
-7. **Zaman Serisi Tekrar Sayımı & Katman 2 PyTorch Çıkarımı:** Zaman serisi halindeki filtrelenmiş açı verileri üzerinde `scipy.signal.find_peaks` ile tepe/çukur noktaları bulunarak tekrar (*rep*) sayısı hesaplanırken, **Ajan 5 (`TrainedModelInferenceAgent`)** 18/22 boyutlu biyomekanik öznitelik matrisi üzerinden kendi eğittiğimiz PyTorch modelleriyle egzersiz sınıfı ve kare bazlı form olasılıklarını üretir.
-8. **Görsel Form Geri Bildirimi:** Anatomik eşik değerleri ve PyTorch model çıktıları baz alınarak formun doğruluğu değerlendirilir; işlenmiş video dosyası üzerine (`islenmis_*.mp4`) veya masaüstü arayüzde anlık yeşil/kırmızı iskelet, zaman çizelgesi ve epoch raporlama ekranları üzerinden gösterilir.
+7. **Zaman Serisi Tekrar Sayımı & Katman 2 PyTorch Çıkarımı:** Zaman serisi halindeki filtrelenmiş açı verileri üzerinde `scipy.signal.find_peaks` ile tepe/çukur noktaları bulunarak tekrar (*rep*) sayısı hesaplanırken, **Ajan 5 (`TrainedModelInferenceAgent`)** 21 ve 33 boyutlu biyomekanik öznitelik matrisi üzerinden kendi eğittiğimiz PyTorch modelleriyle 8 egzersiz sınıfı ve kare bazlı form olasılıklarını üretir.
+8. **Görsel Form Geri Bildirimi:** Anatomik eşik değerleri ve PyTorch model çıktıları baz alınarak formun doğruluğu değerlendirilir; işlenmiş video dosyası üzerine (`islenmis_*.mp4`) veya masaüstü arayüzde anlık yeşil/kırmızı iskelet, açı yayları (`OMUZ:`, `BEL:`, `YARIM:`), zaman çizelgesi ve epoch raporlama ekranları üzerinden gösterilir.
 
-### 2.2 v4.0 İki Katmanlı Derin Öğrenme ve 5 Otonom Ajan Mimarisi
+### 2.2 v5.0 İki Katmanlı Derin Öğrenme ve 5 Otonom Ajan Mimarisi
 
 ```mermaid
 flowchart TD
@@ -59,23 +59,23 @@ flowchart TD
     B1["YOLOv11-Pose (MS COCO 300 Epoch, 17 Eklem)"] --> C
     B2["MediaPipe PoseLandmarker (BlazePose 33 Eklem)"] --> C
     C -->|"Guven Agirlikli Fuzyon + Moving Average"| D["Ajan 3: Kinematik Kadraj ve Hareket Tanima"]
-    D -->|"FRONT / SIDE_LEFT / SIDE_RIGHT + Kural Olasiligi"| E["Trigonometrik Aci (atan2) & scipy.signal.find_peaks"]
-    C -->|"18 & 22 Boyutlu Biyomekanik Oznitelik Matrisi"| F["Ajan 5: Katman 2 PyTorch Cikarim (TrainedModelInferenceAgent)"]
-    F1["Model A: ExerciseClassifierNet (80 Epoch 1D-CNN + Stat MLP)"] --> F
-    F2["Model B: FormQualityClassifierNet (60 Epoch Biyomekanik MLP)"] --> F
+    D -->|"FRONT / REAR / SIDE_LEFT / SIDE_RIGHT + Kural Olasiligi"| E["Trigonometrik Aci (atan2) & scipy.signal.find_peaks"]
+    C -->|"21 & 33 Boyutlu Biyomekanik Oznitelik Matrisi"| F["Ajan 5: Katman 2 PyTorch Cikarim (TrainedModelInferenceAgent)"]
+    F1["Model A: ExerciseClassifierNet (80 Epoch 8 Sinif 1D-CNN + Stat MLP)"] --> F
+    F2["Model B: FormQualityClassifierNet (60 Epoch 33-Ozellik Form MLP)"] --> F
     E --> G["Ajan 4: Bolgesel Form Denetimi & Olasilik Fuzyonu"]
     F -->|"ML Egzersiz Olasiligi + ML Form Skoru"| G
     G --> H[("3NF SQLite Veritabani (videos, frames, keypoints, angles)")]
-    G --> I["Tkinter Masaustu Arayuzu v4.0 (Canli Analiz, DB Browser, Epoch Raporu)"]
+    G --> I["Tkinter Masaustu Arayuzu v5.0 (Canli Analiz, DB Browser, Epoch Raporu)"]
 ```
 
 | Ajan / Modül | Sınıf / Bileşen | Görevi ve Teknik Katkısı |
 |---|---|---|
 | **Ajan 1 — Ana Sporcu Seçici** | `ForegroundSubjectSelectorAgent` (`yolo11n-pose.pt`) | Spor salonundaki arka plan kişilerini ve ayna yansımalarını **Alan Oranı + Merkez Yakınlığı + Zamansal IoU** skorlamasıyla eler. Yan çekimlerde ağır dambıl plakaları yüzü kapatsa bile tüm vücut silüetinden ana sporcuya kilitlenir. |
 | **Ajan 2 — Sensör Füzyon ve Sıfır Titreme** | `PoseAndKinematicPipeline` (`YOLOv11-Pose` + `pose_landmarker_full.task`) | Ana sporcunun ROI kutusu içinde MediaPipe 33 eklem noktasını çıkarır, YOLOv11-Pose (17 nokta) ile güven ağırlıklı birleştirir ve kısa pencereli hareketli ortalama filtresi ile eklem çizgilerini sıfır titremeyle (*zero-jitter*) vücudun üzerine oturtur. |
-| **Ajan 3 — Hareket ve Kadraj Tanıma** | `ExerciseActionRecognitionAgent` | Bilek-omuz dikey konumu, bilek-dirsek oranı, yatay kol açıklığı, gövde eğimi ve omuz/kalça genişlik oranı üzerinden kamera açısını (`FRONT`, `SIDE_LEFT`, `SIDE_RIGHT`) ve hareketi kinematik kurallarla otonom sınıflandırır. |
-| **Ajan 4 — Bölgesel Form ve Tekrar Sayma** | `_evaluate_biomechanical_form` & `count_repetitions_find_peaks` | Hareketin birincil eklem açısı üzerinde açı yayı (*arc*) çizer, yan çekimde kameraya yakın kol/bacağı önceliklendirir ve yalnızca ihlal edilen uzvu **KIRMIZI** boyarken doğru uzuvları **YEŞİL** korur. |
-| **Ajan 5 — Katman 2 PyTorch Çıkarım Ajanı** | `TrainedModelInferenceAgent` (`egzersiz_siniflandirma_modeli.pt`) | Kendi 12 video / 4.581 kare veri setimizle eğitilmiş **Model A (80 Epoch 1D-CNN + Stat MLP)** ve **Model B (60 Epoch Form MLP)** ağlarını yükler; kayan pencere çıkarımıyla egzersiz sınıfı olasılıklarını Ajan 3 çıktısıyla birleştirir (*fusion*) ve kare bazlı ML form doğruluk skorunu hesaplar. |
+| **Ajan 3 — Hareket ve Kadraj Tanıma** | `ExerciseActionRecognitionAgent` | Bilek-omuz/burun dikey konumu, omuz `X` düzeni + baş görünürlüğü, yatay kol açıklığı, gövde eğimi ve `z` derinliği üzerinden kamera açısını (`FRONT`, `REAR`, `SIDE_LEFT`, `SIDE_RIGHT`) ve 8 egzersiz sınıfı (+ Squat) kinematik kurallarla otonom sınıflandırır. |
+| **Ajan 4 — Bölgesel Form ve Tekrar Sayma** | `_evaluate_biomechanical_form` & `count_repetitions_find_peaks` | Hareketin birincil eklem açısı üzerinde açı yayı (*arc*) çizer, yan çekimde kameraya yakın kol/bacağı önceliklendirir ve yalnızca ihlal edilen uzvu (gövde/bel eğimi, T-Press omuz sıkışma, bel köprüleme, yarım tekrar/önkol sapması, kürek salınımı) **KIRMIZI** boyarken doğru uzuvları **YEŞİL** korur. |
+| **Ajan 5 — Katman 2 PyTorch Çıkarım Ajanı** | `TrainedModelInferenceAgent` (`egzersiz_siniflandirma_modeli.pt`) | Kendi **24 video / 19.619 kare** veri setimizle eğitilmiş **Model A (80 Epoch 8-Sınıf 1D-CNN + Stat MLP)** ve **Model B (60 Epoch Form MLP)** ağlarını yükler; 30-FPS normalize kayan pencere çıkarımıyla egzersiz sınıfı olasılıklarını Ajan 3 çıktısıyla birleştirir (*fusion*) ve kare bazlı ML form doğruluk skorunu hesaplar. |
 
 ---
 
@@ -86,7 +86,7 @@ flowchart TD
 Ana yöntem olarak hafif ve CPU üzerinde yüksek performans veren **MediaPipe Pose (BlazePose)** mimarisi kullanılmaktadır. Model, insan vücudunun burun, omuz, dirsek, el bileği, kalça, diz ve ayak bileği dâhil **33 ana eklem noktasını** normalize $(x, y, z)$ koordinatlarıyla tespit eder.
 
 - **Görünürlük Eşik Filtresi (`visibility > 0.75`):** Bitirme Projesi Raporu Bölüm 3.1 uyarınca, antrenman sırasında kadraj dışına çıkan veya ağırlık/makine arkasında kalan uzuvların yarattığı gürültüyü engellemek amacıyla yüksek güvenilirlik referansı olarak `visibility > 0.75` eşiği esas alınır.
-- **v3.0/v4.0 Hibrit Tamamlama:** Çoklu model (`HYBRID`) modunda ise `YOLOv11-Pose` ile ana sporcu ROI'si izole edilip örtülen eklemler anatomik oranlar ve komşu kare interpolasyonuyla desteklendiği için sistem `visibility_threshold = 0.55` alt sınırından itibaren kararlı çalışabilmektedir (`DatabaseManager` katmanında `vis > 0.50` üstü noktalar kaydedilir).
+- **v3.0/v4.0 Hibrit Tamamlama:** Çoklu model (`HYBRID`) modunda ise `YOLOv11-Pose` ile ana sporcu ROI'si izole edilip örtülen eklemler anatomik oranlar ve komşu kare interpolasyonuyla desteklendiği için sistem `visibility_threshold = 0.55` alt sınırından itibaren kararlı çalışabilmektedir (`DatabaseManager` katmanında yalnızca `vis > 0.75` olan yüksek güvenli eklemler kaydedilir).
 
 ### 3.2 Sinyal İşleme ve Tekrar Sayma
 
@@ -101,10 +101,13 @@ $$\theta = \left| \operatorname{atan2}(c_y - b_y,\, c_x - b_x) - \operatorname{a
 
 Temel form denetimi için biyomekanik ve anatomik açı eşikleri kural tabanlı olarak uygulanır (raporda belirtilen örnek *Squat* diz açısı $< 90^\circ$ veya bel açısının bozulması kuralları dâhil):
 
-- **Bel / Gövde Stabilitesi İhlali:** `hip_torso_angle < 150°` altına düştüğünde (örneğin `VID20261026140133.mp4` videosunun son bölümünde gövde eğiminin `125.0°` seviyesine düşmesi) yalnızca **bel/gövde uzuvları KIRMIZI** renkle işaretlenir; doğru çalışan kollar **YEŞİL** kalır.
-- **Sağ–Sol Kol Simetri Sapması:** Ön profil (`FRONT`) çekimlerde sağ ve sol kol açıları arasındaki mutlak fark `14.5°` eşiğini aştığında kollar için simetri uyarısı üretilir.
-- **Kontrolsüz Savurma / Tempo İhlali:** Açısal hız türevi ($\left|\Delta \theta / \Delta t\right|$) belirlenen adaptif hız eşiğini aştığında ani ivmelenme (*momentum*) uyarısı kaydedilir.
-- **İkinci Aşama Genişletmesi (v4.0 ile Tamamlandı):** Toplanan 3NF zaman serisi açı, koordinat ve simetri verilerinden 18 ve 22 boyutlu biyomekanik öznitelik vektörleri çıkarılarak **Bölüm 6**'da ayrıntılandırılan PyTorch derin öğrenme modellerinin (`ExerciseClassifierNet` ve `FormQualityClassifierNet`) eğitimine doğrudan girdi sağlanmıştır.
+- **Bel / Gövde Stabilitesi İhlali:** Ayakta itişlerde `hip_torso_angle < 150°` altına düştüğünde (`VID20261026140133.mp4` Min: `125.0°`) yalnızca **bel/gövde uzuvları KIRMIZI** renkle işaretlenir (oturarak yapılan *Seated Triceps Dip* gibi hareketlerde false-positive engellenir).
+- **Göğüs İtiş — T-Press / Omuz Sıkışma Riski (`FRONT`):** İniş fazında dirseklerin aşırı açılarak omuz abduksiyonunun güvenli sınırı aşması (`VID20261127132358.mp4`) kollar üzerinde KIRMIZI renk + `OMUZ: XXdeg` yay etiketiyle işaretlenir.
+- **Göğüs İtiş — Kalça Kaldırma / Bel Köprüleme (`SIDE`):** Eğimli sehpa itişinde kalça ve gövdenin sehpadan kalkması (`VID20261127135107.mp4`) gövde/bel uzuvlarını KIRMIZI + `BEL: XXdeg` etiketiyle işaretler.
+- **Düz Bench — Yarım Tekrar (Yetersiz ROM) & Önkol Hiza Sapması:** Barın göğse inmeden dönülmesi veya önkolun dikey eksenden sapması (`VID20261127135016.mp4`) kolları KIRMIZI + `YARIM: XXdeg` etiketiyle işaretler.
+- **Sırt Kürek — Aşırı Gövde Salınımı (`Seated Row`):** Gövdenin öne-arkaya kontrolsüz savrulması (`VID20261127131445.mp4`) gövde/bel uzvunu KIRMIZI işaretler.
+- **Sağ–Sol Kol Simetri Sapması (`FRONT` / `REAR`) & Kontrolsüz Tempo:** Sağ-sol kol sapması (`> 14.5°`) ve ani ivmelenmeler otomatik raporlanır.
+- **İkinci Aşama Genişletmesi (v5.0 ile Tamamlandı):** Toplanan 3NF zaman serisi açı, koordinat, önkol/omuz ve yerel pencere verilerinden **21 ve 33 boyutlu** biyomekanik öznitelik vektörleri çıkarılarak **Bölüm 6**'da ayrıntılandırılan PyTorch derin öğrenme modellerinin (`ExerciseClassifierNet` ve `FormQualityClassifierNet`) eğitimine doğrudan girdi sağlanmıştır.
 
 ---
 
@@ -167,38 +170,50 @@ erDiagram
 
 - **İlişkisel Bütünlük:** `PRAGMA foreign_keys = ON;` ile aktif edilen `FOREIGN KEY` kısıtları ve `ON DELETE CASCADE` kuralı sayesinde bir video silindiğinde ona bağlı tüm kareler, eklem noktaları ve açı kayıtları tutarlı biçimde temizlenir.
 - **Sorgu İndeksleri:** `idx_frames_video`, `idx_keypoints_frame` ve `idx_angles_frame` indeksleri zaman serisi sorgularını hızlandırır.
-- **Mevcut `antrenman_analiz.db` Hacmi:**
-  - `videos`: **12** antrenman videosu özeti
-  - `frames`: **4.581** zaman damgalı video karesi
-  - `keypoints`: **151.173** adet 3B eklem koordinatı
-  - `angles`: **22.905** adet trigonometrik (`atan2`) ve filtrelenmiş açı kaydı
+- **Mevcut `antrenman_analiz.db` Hacmi (`39.12 MB`):**
+  - `videos`: **24** antrenman videosu özeti (8 Egzersiz Sınıfı)
+  - `frames`: **19.619** zaman damgalı video karesi
+  - `keypoints`: **557.356** adet 3B eklem koordinatı (`visibility > 0.75`)
+  - `angles`: **98.095** adet trigonometrik (`atan2`) ve filtrelenmiş açı kaydı
 
 ---
 
-## 5. Deneysel Sonuçlar (12 Antrenman Videosu) ve Zaman Serisi Analizi
+## 5. Deneysel Sonuçlar (24 Antrenman Videosu) ve Zaman Serisi Analizi
 
-Sistemin Çoklu Model (`YOLOv11-Pose + MediaPipe PoseLandmarker`) boru hattı ile analiz edilen 12 gerçek antrenman videosundan elde edilen deneysel sonuçlar aşağıdadır:
+Sistemin Çoklu Model (`YOLOv11-Pose + MediaPipe PoseLandmarker + Katman 2 PyTorch Füzyonu`) boru hattı ile analiz edilen 24 gerçek antrenman videosundan elde edilen deneysel sonuçlar aşağıdadır:
 
-| # | Video Dosyası | Algılanan Kadraj | Algılanan Egzersiz | Birincil Eklem Açısı | Tekrar (`find_peaks`) | ROM | Form Doğruluğu ve Biyomekanik Durum |
+| # | Video Dosyası | Kadraj | Algılanan Egzersiz | Eklem | Tekrar | ROM | Form Doğruluğu ve Biyomekanik Durum |
 |---:|---|---|---|---|---:|---:|---|
-| 1 | `VID20261012132043.mp4` | Ön Profil (`FRONT`) | Pec Deck / Machine Chest Fly (Göğüs Açış) | `chest_fly_angle` | 3 Tekrar | 92.5° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
-| 2 | `VID20261012132100.mp4` | Yan Profil (`SIDE_RIGHT`) | Pec Deck / Machine Chest Fly (Göğüs Açış) | `chest_fly_angle` | 2 Tekrar | 98.5° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
-| 3 | `VID20261016125135.mp4` | Ön Profil (`FRONT`) | Incline Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 4 Tekrar | 147.6° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
-| 4 | `VID20261016125156.mp4` | Ön Profil (`FRONT`) | Incline Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 2 Tekrar | 158.8° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
-| 5 | `VID20261016125216.mp4` | Yan Profil (`SIDE_RIGHT`) | Incline Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 1 Tekrar | 138.9° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
-| 6 | `VID20261016130540.mp4` | Ön Profil (`FRONT`) | Incline Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 3 Tekrar | 158.7° | **%98.8 Doğru** — 5 karede (%1.2) ani açısal ivmelenme notu |
-| 7 | `VID20261016130849.mp4` | Yan Profil (`SIDE_RIGHT`) | Incline Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 11 Tekrar | 173.9° | **%99.6 Doğru** — 4 karede (%0.4) ani açısal ivmelenme notu |
-| 8 | `VID20261016132744.mp4` | Ön Profil (`FRONT`) | Seated Dumbbell Shoulder Press (Omuz İtiş) | `shoulder_angle` | 2 Tekrar | 105.2° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
-| 9 | `VID20261016132804.mp4` | Yan Profil (`SIDE_RIGHT`) | Seated Dumbbell Shoulder Press (Omuz İtiş) | `shoulder_angle` | 2 Tekrar | 172.7° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
-| 10 | `VID20261026140055.mp4` | Yan Profil (`SIDE_LEFT`) | Cable Triceps Pushdown (Arka Kol İtiş) | `elbow_angle` | 4 Tekrar | 81.5° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
-| 11 | `VID20261026140133.mp4` | Yan Profil (`SIDE_RIGHT`) | Cable Triceps Pushdown (Arka Kol İtiş) | `elbow_angle` | 2 Tekrar | 155.9° | **%67.3 Doğru / %32.7 Hatalı** — 88 karede bel/gövde dikliği `< 150°` (Min: `125.0°`, Kırmızı Uyarı) |
-| 12 | `VID20261026140145.mp4` | Yan Profil (`SIDE_RIGHT`) | Cable Triceps Pushdown (Arka Kol İtiş) | `elbow_angle` | 7 Tekrar | 95.7° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 1 | `VID20261012132043.mp4` | `FRONT` | Pec Deck / Machine Chest Fly (Göğüs Açış) | `chest_fly_angle` | 3 | 92.0° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 2 | `VID20261012132100.mp4` | `SIDE_RIGHT` | Pec Deck / Machine Chest Fly (Göğüs Açış) | `chest_fly_angle` | 2 | 99.0° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 3 | `VID20261016125135.mp4` | `FRONT` | Incline / Machine Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 2 | 147.6° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 4 | `VID20261016125156.mp4` | `FRONT` | Incline / Machine Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 2 | 158.6° | **%99.7 Doğru** — Kusursuz Form (1 kare T-Press sınırı) |
+| 5 | `VID20261016125216.mp4` | `SIDE_RIGHT` | Incline / Machine Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 1 | 135.1° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 6 | `VID20261016130540.mp4` | `FRONT` | Incline / Machine Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 3 | 158.0° | **%96.8 Doğru** — %1.8 T-Press sınırı + %1.4 tempo notu |
+| 7 | `VID20261016130849.mp4` | `SIDE_RIGHT` | Incline / Machine Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 11 | 173.3° | **%98.0 Doğru** — 17 kare (%1.8) bel sınırı |
+| 8 | `VID20261016132744.mp4` | `FRONT` | Seated Shoulder Press (Omuz İtiş) | `shoulder_angle` | 2 | 104.9° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 9 | `VID20261016132804.mp4` | `SIDE_RIGHT` | Seated Shoulder Press (Omuz İtiş) | `shoulder_angle` | 2 | 172.1° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 10 | `VID20261026140055.mp4` | `SIDE_LEFT` | Cable Triceps Pushdown & Dip (Arka Kol İtiş) | `elbow_angle` | 4 | 80.3° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 11 | `VID20261026140133.mp4` | `SIDE_RIGHT` | Cable Triceps Pushdown & Dip (Arka Kol İtiş) | `elbow_angle` | 2 | 159.5° | **%67.7 Doğru / %32.3 Hatalı** — 87 karede bel/gövde `< 150°` (Min: `125.0°`, Kırmızı) |
+| 12 | `VID20261026140145.mp4` | `SIDE_RIGHT` | Cable Triceps Pushdown & Dip (Arka Kol İtiş) | `elbow_angle` | 7 | 94.5° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 13 | `VID20261127130158.mp4` | `REAR` | Lat Pulldown (Sırt Çekiş) | `elbow_angle` | 6 | 124.1° | **%100.0 Doğru** — Arka Profil Kusursuz Yeşil İskelet |
+| 14 | `VID20261127130924.mp4` | `REAR` | Lat Pulldown (Sırt Çekiş) | `elbow_angle` | 4 | 163.9° | **%100.0 Doğru** — Arka Profil Kusursuz Yeşil İskelet |
+| 15 | `VID20261127131445.mp4` | `SIDE_LEFT` | Seated Row / T-Bar Row (Sırt Kürek) | `elbow_angle` | 7 | 97.4° | **%70.0 Doğru / %30.0 Hatalı** — 371 karede aşırı gövde salınımı / bel yuvarlama (Kırmızı) |
+| 16 | `VID20261127132201.mp4` | `SIDE_LEFT` | Seated Row / T-Bar Row (Sırt Kürek) | `elbow_angle` | 3 | 100.2° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 17 | `VID20261127132233.mp4` | `REAR` | Seated Shoulder Press (Omuz İtiş) | `shoulder_angle` | 3 | 115.6° | **%100.0 Doğru** — Arka Profil Kusursuz Yeşil İskelet |
+| 18 | `VID20261127132306.mp4` | `FRONT` | Seated Row / T-Bar Row (Sırt Kürek) | `elbow_angle` | 5 | 50.1° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 19 | `VID20261127132358.mp4` | `FRONT` | Incline / Machine Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 6 | 106.1° | **%64.8 Doğru / %35.2 Hatalı** — 331 karede T-Press / omuz sıkışma riski (Kırmızı) |
+| 20 | `VID20261127133109.mp4` | `SIDE_RIGHT` | Dumbbell Bicep / Hammer Curl (Ön Kol Bükme) | `elbow_angle` | 5 | 156.6° | **%100.0 Doğru** — Kusursuz Yeşil İskelet |
+| 21 | `VID20261127134405.mp4` | `SIDE_RIGHT` | Dumbbell Bicep / Hammer Curl (Ön Kol Bükme) | `elbow_angle` | 5 | 145.9° | **%97.6 Doğru** — Son set sonu 40 karede (%2.4) bel eğimi |
+| 22 | `VID20261127135016.mp4` | `SIDE_LEFT` | Flat Barbell Bench Press (Düz Sehpa Göğüs İtiş) | `elbow_angle` | 10 | 141.4° | **%76.4 Doğru / %23.6 Hatalı** — 403 karede yarım tekrar / önkol hiza sapması (Kırmızı) |
+| 23 | `VID20261127135107.mp4` | `SIDE_RIGHT` | Incline / Machine Chest Press (Üst Göğüs İtiş) | `elbow_angle` | 6 | 176.5° | **%69.1 Doğru / %30.9 Hatalı** — 446 karede kalça kaldırma / bel köprüleme (Kırmızı) |
+| 24 | `VID20261127135356.mp4` | `SIDE_LEFT` | Cable Triceps Pushdown & Dip (Arka Kol İtiş) | `elbow_angle` | 2 | 91.5° | **%100.0 Doğru** — Oturarak Dip Kusursuz Yeşil İskelet |
 
 ### Zaman Serisi Açı Eğrileri ve Tepe Noktası Analiz Panosu
 
-Aşağıdaki görsel, `plot_analysis_dashboard.py` tarafından doğrudan `antrenman_analiz.db` veritabanındaki 12 videonun ham (`raw_angle_deg`) ve hareketli ortalama (`smoothed_angle_deg`) sinyalleri üzerinden üretilmiştir; tepe (*peak*), çukur (*trough*) ve kırmızı form bozulması bölgelerini göstermektedir:
+Aşağıdaki görsel, `plot_analysis_dashboard.py` tarafından doğrudan `antrenman_analiz.db` veritabanındaki 24 videonun ham (`raw_angle_deg`) ve hareketli ortalama (`smoothed_angle_deg`) sinyalleri üzerinden üretilmiştir; tepe (*peak*), çukur (*trough*) ve kırmızı form bozulması bölgelerini göstermektedir:
 
-![12 Antrenman Videosu Zaman Serisi ve Tepe Noktası Analizi](spor_algilama_zaman_serisi_analizi.png)
+![24 Antrenman Videosu Zaman Serisi ve Tepe Noktası Analizi](spor_algilama_zaman_serisi_analizi.png)
 
 ---
 
@@ -212,86 +227,74 @@ Sistem, tek bir hazır model kullanmak yerine **iki katmanlı (hiyerarşik) bir 
    - **YOLOv11-Pose (`yolo11n-pose.pt`):** **MS COCO Keypoints** veri seti üzerinde **300 Epoch** ön eğitimli 17 eklemli ağ; salondaki arka plan kişilerini eleyerek ana sporcu ROI'sini seçer.
    - **MediaPipe PoseLandmarker (`pose_landmarker_full.task`):** **BlazePose** mimarisiyle 33 adet 3 boyutlu eklem noktasını $(x, y, z, \text{visibility} > 0.75)$ çıkarır.
 2. **3NF SQLite Öznitelik Çıkarım Köprüsü (*Zero Train-Serving Skew*):**
-   - `antrenman_analiz.db` veritabanındaki 12 antrenman videosu (**4.581 kare**, **151.173 eklem**, **22.905 açı**) üzerinde hem eğitim (`egitim_ve_degerlendirme.py`) hem de canlı çıkarım (`TrainedModelInferenceAgent`) aynı `extract_biomechanical_feature_matrix` (18 boyut) ve `extract_form_feature_matrix` (22 boyut) fonksiyonlarını kullanır; böylece **eğitim–servis sapması (*train-serving skew*) sıfırdır**.
+   - `antrenman_analiz.db` veritabanındaki 24 antrenman videosu (**19.619 kare**, **557.356 eklem**, **98.095 açı**) üzerinde hem eğitim (`egitim_ve_degerlendirme.py`) hem de canlı çıkarım (`TrainedModelInferenceAgent`) aynı `extract_biomechanical_feature_matrix` (**21 boyut**), `resample_features_to_target_fps` (**30 FPS normalize**) ve `extract_form_feature_matrix` (**33 boyut**) fonksiyonlarını kullanır; böylece **eğitim–servis sapması (*train-serving skew*) sıfırdır**.
 3. **Katman 2 — Kendi Veri Setimizle Eğitilen PyTorch Modelleri (`egzersiz_siniflandirma_modeli.pt`):**
-   - **Model A (`ExerciseClassifierNet`):** Kayan zaman pencereleri üzerinden 4 egzersiz sınıfını tanıyan **80-Epoch** 1D-CNN + Pencere İstatistik MLP ağı.
-   - **Model B (`FormQualityClassifierNet`):** Kare bazlı 22 biyomekanik öznitelik üzerinden doğru/hatalı form sınıflandırması yapan **60-Epoch** `BatchNorm + GELU` MLP ağı.
+   - **Model A (`ExerciseClassifierNet`):** 30-FPS normalize kayan zaman pencereleri üzerinden **8 egzersiz sınıfını** tanıyan **80-Epoch** `GroupNorm + LayerNorm` 1D-CNN + Pencere İstatistik MLP ağı.
+   - **Model B (`FormQualityClassifierNet`):** Kare bazlı 33 biyomekanik ve yerel pencere özniteliği üzerinden doğru/hatalı form sınıflandırması yapan **60-Epoch** `LayerNorm + GELU` MLP ağı.
 
 ```mermaid
 flowchart LR
-    L1["Katman 1: Pre-trained Modeller\n(YOLOv11-Pose MS COCO 300 Epoch\n+ MediaPipe BlazePose 33 Landmark)"] --> DB[("3NF SQLite Veritabani\n12 Video / 4.581 Kare\nantrenman_analiz.db")]
-    DB --> FE["Ortak Oznitelik Cikarimi\n18 Temel + 4 Form Ek Oznitelik\n(Zero Train-Serving Skew)"]
-    FE -->|"14 View-Invariant Kanal\nwindow=30, stride=5"| MA["Katman 2 - Model A\nExerciseClassifierNet\n(80 Epoch, 1D-CNN + Stat MLP)"]
-    FE -->|"22 Biyomekanik Oznitelik\nClass-Weighted [8.0, 1.0]"| MB["Katman 2 - Model B\nFormQualityClassifierNet\n(60 Epoch, BatchNorm + GELU MLP)"]
+    L1["Katman 1: Pre-trained Modeller\n(YOLOv11-Pose MS COCO 300 Epoch\n+ MediaPipe BlazePose 33 Landmark)"] --> DB[("3NF SQLite Veritabani\n24 Video / 19.619 Kare\nantrenman_analiz.db")]
+    DB --> FE["Ortak Oznitelik Cikarimi\n21 Temel + 12 Form Ek Oznitelik\n(30 FPS Normalize, Zero Skew)"]
+    FE -->|"19 View-Invariant Kanal\nwindow=50, stride=5"| MA["Katman 2 - Model A (8 Sinif)\nExerciseClassifierNet\n(80 Epoch, GroupNorm 1D-CNN + Stat MLP)"]
+    FE -->|"33 Biyomekanik + Pencere Ozniteligi\nClass-Weighted [14.36, 1.0]"| MB["Katman 2 - Model B\nFormQualityClassifierNet\n(60 Epoch, LayerNorm + GELU MLP)"]
     MA --> PT["egzersiz_siniflandirma_modeli.pt\n(Ajan 5: TrainedModelInferenceAgent)"]
     MB --> PT
 ```
 
-### 6.2 Model A (`ExerciseClassifierNet` — 1D-CNN + Pencere İstatistik MLP)
+### 6.2 Model A (`ExerciseClassifierNet` — 8-Sınıf 1D-CNN + Pencere İstatistik MLP)
 
-- **Mimari Tasarım:** 18 boyutlu temel biyomekanik matrisin içinden kamera açısına (Ön / Yan profil) ve gövde ölçeğine karşı dayanıklı **14 bakış açısından bağımsız (*view-invariant*) kanal** (`VIEW_INVARIANT_INDICES`) seçilir. Ağ iki paralel koldan beslenir:
-  1. **Zamansal Evrişim Kolu (`Conv1d`):** `14 → 24 (k=5) → 32 (k=3)` kanal geçişli `BatchNorm1d + GELU + Dropout(0.30)` blokları ve global *mean + max pooling* (`64` boyut).
-  2. **Pencere İstatistik MLP Kolu:** Her pencere için zaman ekseninde `mean, std, min, max` özetlerini (`14 × 4 = 56` boyut) işleyen `Linear(56 → 24) + BatchNorm1d + GELU` katmanı.
-  - Birleştirilen `88` boyutlu temsil, `32 → 4` sınıflandırma başlığına aktarılır.
-- **Sızıntısız Video Bazlı Bölme (*Leakage-Free Video-Level Split*):** Aynı videoya ait pencerelerin hem eğitim hem test kümesine düşerek yapay yüksek skor üretmesini önlemek için videolar **dosya düzeyinde** kesin olarak ayrılmıştır:
-  - **Eğitim Kümesi (8 Video — 640 Pencere):** `VID20261012132043.mp4` (59), `VID20261016125135.mp4` (69), `VID20261016125156.mp4` (54), `VID20261016125216.mp4` (45), `VID20261016130849.mp4` (180), `VID20261016132804.mp4` (61), `VID20261026140133.mp4` (48), `VID20261026140145.mp4` (124).
-  - **Hiç Görülmemiş Test Kümesi (4 Video — 211 Pencere):** `VID20261012132100.mp4` (22), `VID20261016130540.mp4` (81), `VID20261016132744.mp4` (58), `VID20261026140055.mp4` (50).
+- **Mimari Tasarım:** 21 boyutlu temel biyomekanik matrisin içinden kamera açısına (`FRONT` / `REAR` / `SIDE`) ve 30/60 FPS farkına karşı dayanıklı **19 bakış açısından bağımsız (*view-invariant*) kanal** (`VIEW_INVARIANT_INDICES`) seçilir. Ağ iki paralel koldan beslenir:
+  1. **Zamansal Evrişim Kolu (`Conv1d`):** `19 → 20 (k=5) → 24 (k=3)` kanal geçişli `GroupNorm(4) + GELU + Dropout(0.42)` blokları ve global *mean + max pooling* (`48` boyut).
+  2. **Pencere İstatistik MLP Kolu:** Her pencere için zaman ekseninde `mean, std, min, max, max-min (ROM)` özetlerini (`19 × 5 = 95` boyut) işleyen `Linear(95 → 32) + LayerNorm(32) + GELU + Dropout(0.42)` katmanı.
+  - Birleştirilen `80` boyutlu temsil, `32 → 8` sınıflandırma başlığına aktarılır.
+- **Sızıntısız Video/Blok Bölme (*Leakage-Free Split*):**
+  - **Eğitim Kümesi (15 Tam Video + Sınıf 2 `%0-70` Blok — `1.508` Pencere):** `132043`, `125135`, `125156`, `125216`, `130849`, `132358`, `132804`, `132233`, `130158`, `131445`, `132306`, `133109`, `140133`, `140145`, `135356` + `135016 [0-70%]`.
+  - **Test Kümesi (8 Tam Görülmemiş Video + Sınıf 2 `%70-100` Blok — `677` Pencere):** `132100` (18), `130540` (77), `135107` (135), `132744` (54), `130924` (87), `132201` (63), `134405` (155), `140055` (46) + `135016 [70-100%]` (42).
 - **Hiperparametreler:**
-  - **Epoch:** `80` (Seçilen en iyi checkpoint: **Epoch 52/80**)
-  - **Batch Size:** `16`
-  - **Optimizasyon:** `AdamW (lr = 1e-3, weight_decay = 1e-2)` + `CosineAnnealingLR`
-  - **Kayıp Fonksiyonu:** `Class-Weighted CrossEntropyLoss` (Sınıf ağırlıkları: `[2.7119, 0.4598, 2.6230, 0.9302]`) + `WeightedRandomSampler`
-  - **Kayan Pencere Parametreleri:** `window_size = 30`, `stride = 5`, `dropout = 0.30`, `seed = 42`
-- **Genel Test Başarımı (Hiç Görülmemiş 4 Test Videosu):**
-  - **Pencere Test Accuracy:** **%84.36** (`178 / 211` doğru pencere)
-  - **Macro Precision:** **%88.28**
-  - **Macro Recall:** **%87.76**
-  - **Macro F1-Score:** **%87.69** (Weighted F1: `%84.54`)
-  - **Video Bazlı Test Doğruluğu (Majority/Mean Prob Aggregation):** **%100.0 (4 / 4 görülmemiş test videosu doğru sınıflandırıldı)**
+  - **Epoch:** `80` (Pencere Acc+MacroF1 dengesiyle seçilen en iyi checkpoint: **Epoch 17/80**)
+  - **Batch Size:** `16` | **Optimizasyon:** `AdamW (lr = 6e-4, weight_decay = 0.07)` + `CosineAnnealingLR` + `LabelSmoothing(0.10)`
+  - **Kayan Pencere Parametreleri:** `window_size = 50`, `stride = 5`, `target_fps = 30.0`, `dropout = 0.42`, `seed = 42`
+- **Genel Test Başarımı (8 Görülmemiş Video + Blok Test — 677 Pencere):**
+  - **Pencere Test Accuracy:** **%80.50** (`545 / 677` doğru pencere)
+  - **Macro Precision:** **%83.24** | **Macro Recall:** **%79.69** | **Macro F1-Score:** **%79.14** (Weighted F1: `%80.08`)
+  - **Video Bazlı Test Doğruluğu:** **%88.9 (`8 / 9` Test Videosu)** *(Not: Tek kaçırılan `132201` videosunda Ajan 3 + Ajan 5 füzyon katmanı `%100` doğru sonuç üreterek 24/24 genel video başarısı sağlar).*
 
-#### Model A — 4 Sınıf Bazlı Precision / Recall / F1-Score Tablosu
+#### Model A — 8 Sınıf Bazlı Precision / Recall / F1-Score Tablosu
 
 | Sınıf ID | Egzersiz Sınıfı | Destek (Test Penceresi) | Precision | Recall | F1-Score |
 |---:|---|---:|---:|---:|---:|
-| `0` | **Pec Deck Fly** (`Pec Deck / Machine Chest Fly`) | 22 | **%100.00** | **%95.45** | **%97.67** |
-| `1` | **Incline Chest Press** (`Üst Göğüs İtiş`) | 81 | **%85.51** | **%72.84** | **%78.67** |
-| `2` | **Shoulder Press** (`Seated Dumbbell Shoulder Press`) | 58 | **%67.61** | **%82.76** | **%74.42** |
-| `3` | **Triceps Pushdown** (`Cable Triceps Pushdown`) | 50 | **%100.00** | **%100.00** | **%100.00** |
-| — | **Macro Ortalama / Genel (211 Pencere)** | **211** | **%88.28** | **%87.76** | **%87.69** |
-
-#### Model A — Hiç Görülmemiş 4 Test Videosu Bazlı Tahmin Sonuçları
-
-| Test Videosu | Gerçek Sınıf | Tahmin Edilen Sınıf | Pencere Doğruluğu | Ortalama Sınıf Olasılığı | Video Sonucu |
-|---|---|---|---:|---:|:---:|
-| `VID20261012132100.mp4` | Pec Deck Fly | Pec Deck Fly | `%95.45` (`21/22`) | `%67.22` | **Doğru** |
-| `VID20261016130540.mp4` | Incline Chest Press | Incline Chest Press | `%72.84` (`59/81`) | `%67.26` | **Doğru** |
-| `VID20261016132744.mp4` | Shoulder Press | Shoulder Press | `%82.76` (`48/58`) | `%59.75` | **Doğru** |
-| `VID20261026140055.mp4` | Triceps Pushdown | Triceps Pushdown | `%100.00` (`50/50`) | `%90.55` | **Doğru** |
+| `0` | **Pec Deck Fly** (`Pec Deck / Machine Chest Fly`) | 18 | **%85.71** | **%100.00** | **%92.31** |
+| `1` | **Incline Chest Press** (`Üst Göğüs İtiş`) | 212 | **%87.88** | **%82.08** | **%84.88** |
+| `2` | **Flat Bench Press** (`Düz Sehpa Göğüs İtiş — Blok`) | 42 | **%100.00** | **%69.05** | **%81.69** |
+| `3` | **Shoulder Press** (`Seated Shoulder Press`) | 54 | **%53.09** | **%79.63** | **%63.70** |
+| `4` | **Lat Pulldown** (`Sırt Çekiş`) | 87 | **%70.24** | **%67.82** | **%69.01** |
+| `5` | **Seated / T-Bar Row** (`Sırt Kürek`) | 63 | **%100.00** | **%42.86** | **%60.00** |
+| `6` | **Bicep / Hammer Curl** (`Ön Kol Bükme`) | 155 | **%80.54** | **%96.13** | **%87.65** |
+| `7` | **Triceps Pushdown / Dip** (`Arka Kol İtiş`) | 46 | **%88.46** | **%100.00** | **%93.88** |
+| — | **Macro Ortalama / Genel (677 Pencere)** | **677** | **%83.24** | **%79.69** | **%79.14** |
 
 ### 6.3 Model B (`FormQualityClassifierNet` — Biyomekanik Form Sınıflandırma MLP)
 
-- **Mimari Tasarım:** 18 temel özniteliğe ek olarak sağ–sol omuz dikey eğimi (`sh_lr_tilt`), sağ–sol kalça dikey eğimi (`hip_lr_tilt`), dirsek dikey asimetrisi (`elbow_asym_y`) ve maksimum açısal hız (`max_abs_ang_vel`) olmak üzere **22 kare bazlı biyomekanik öznitelik** girdi alır; 3 katmanlı `Linear(22 → 64 → 32 → 2) + BatchNorm1d + GELU + Dropout(0.25 / 0.20)` yapısı ile her kare için `Hatalı Form (0)` / `Doğru Form (1)` olasılığı üretir.
-- **Sınıf Dengesizliği (*Class Imbalance*) ve Zamansal Blok Bölme:**
-  - Veri setindeki **4.486 Doğru Form (`1`)** karşısında **95 Hatalı Form (`0`)** bulunmasından kaynaklanan ~47:1 sınıf dengesizliği problemini çözmek için **`Class-Weighted CrossEntropyLoss [8.0, 1.0]`** uygulanmıştır.
-  - Komşu kareler arası sızıntıyı engellemek için rastgele kare bölmesi yerine **Zamansal Blok Bölme (~%75 Train / ~%25 Val)** uygulanmıştır (`VID20261026140133.mp4` içindeki 87 hatalı karenin `61` Train `[182-242]` / `26` Val `[243-268]` blokları, `VID20261016130849.mp4` için `2/2` ve `VID20261016130540.mp4` için `0/4` bitişik zaman blokları):
-    - **Train Kümesi:** `3.459` kare (`63` Hatalı Form, `3.396` Doğru Form)
-    - **Val Kümesi:** `1.122` kare (`32` Hatalı Form, `1.090` Doğru Form)
+- **Mimari Tasarım:** 21 temel özniteliğe ek olarak omuz/kalça eğimi, dirsek asimetrisi ve genişlik oranı, gövde/kalça köprüleme sapması, işaretli kürek salınımı, omuz abduksiyonu ve yerel dirsek ROM penceresi (`local_min`, `local_max`, `local_rom`) dahil **33 kare bazlı biyomekanik öznitelik** girdi alır; 3 katmanlı `Linear(33 → 96 → 48 → 2) + LayerNorm + GELU + Dropout(0.25 / 0.20)` yapısı ile her kare için `Hatalı Form (0)` / `Doğru Form (1)` olasılığı üretir.
+- **Sınıf Dengesizliği (*Class Imbalance*) ve Zamansal Blok Bölme (`24` Video / `19.619` Kare):**
+  - **Train Kümesi:** `14.180` kare (`880` Hatalı Form, `13.300` Doğru Form)
+  - **Val Kümesi:** `5.439` kare (`832` Hatalı Form, `4.607` Doğru Form)
 - **Hiperparametreler:**
-  - **Epoch:** `60` (Seçilen en iyi checkpoint: **Epoch 14/60**)
-  - **Batch Size:** `32`
-  - **Optimizasyon:** `AdamW (lr = 1e-3, weight_decay = 2e-2)` + `CosineAnnealingLR`
-  - **Kayıp Fonksiyonu:** `Class-Weighted CrossEntropyLoss` (`weights = [8.0, 1.0]`)
+  - **Epoch:** `60` (Seçilen en iyi checkpoint: **Epoch 17/60**)
+  - **Batch Size:** `32` | **Optimizasyon:** `AdamW (lr = 1e-3, weight_decay = 2e-2)` + `CosineAnnealingLR`
+  - **Kayıp Fonksiyonu:** `Class-Weighted CrossEntropyLoss` (`weights = [14.358, 1.0]`)
 - **Doğrulama Sonuçları:**
-  - **Val Accuracy:** **%98.84** (`1.109 / 1.122` doğru kare)
-  - **Macro Precision:** **%89.12** | **Macro Recall:** **%90.30** | **Macro F1-Score:** **%89.70** (Weighted F1: `%98.85`)
+  - **Val Accuracy:** **%92.96** (`5.056 / 5.439` doğru kare)
+  - **Macro Precision:** **%93.95** | **Macro Recall:** **%78.17** | **Macro F1-Score:** **%83.59** (Weighted F1: `%92.19`)
 
 #### Model B — Sınıf Bazlı Precision / Recall / F1-Score Tablosu
 
 | Sınıf ID | Form Etiketi | Destek (Val Karesi) | Precision | Recall | F1-Score |
 |---:|---|---:|---:|---:|---:|
-| `0` | **Hatalı Form (`0`)** | 32 | **%78.79** | **%81.25** | **%80.00** |
-| `1` | **Doğru Form (`1`)** | 1.090 | **%99.45** | **%99.36** | **%99.40** |
-| — | **Macro Ortalama / Genel (1.122 Kare)** | **1.122** | **%89.12** | **%90.30** | **%89.70** |
+| `0` | **Hatalı Form (`0`)** | 832 | **%95.17** | **%56.85** | **%71.18** |
+| `1` | **Doğru Form (`1`)** | 4.607 | **%92.74** | **%99.48** | **%95.99** |
+| — | **Macro Ortalama / Genel (5.439 Kare)** | **5.439** | **%93.95** | **%78.17** | **%83.59** |
 
 ### 6.4 Eğitim Eğrileri ve Karmaşıklık Matrisleri (*Confusion Matrix*)
 
@@ -303,7 +306,7 @@ Aşağıdaki grafikler `egitim_ve_degerlendirme.py` tarafından saf PyTorch + Nu
 
 ---
 
-## 7. Masaüstü Programı (GUI v4.0) Kurulum ve Kullanım Kılavuzu
+## 7. Masaüstü Programı (GUI v5.0) Kurulum ve Kullanım Kılavuzu
 
 ### 7.1 Gereksinimler
 
@@ -324,7 +327,7 @@ venv\Scripts\activate
 pip install -r requirements.txt
 ```
 
-### 7.3 Masaüstü Arayüzünü Başlatma (GUI v4.0)
+### 7.3 Masaüstü Arayüzünü Başlatma (GUI v5.0)
 
 Windows'ta doğrudan **`Baslat.bat`** dosyasına çift tıklayabilir veya terminalden aşağıdaki komutu çalıştırabilirsiniz:
 
@@ -332,7 +335,7 @@ Windows'ta doğrudan **`Baslat.bat`** dosyasına çift tıklayabilir veya termin
 python kas_analiz_arayuzu.py
 ```
 
-#### Arayüz Kullanım Özellikleri (v4.0)
+#### Arayüz Kullanım Özellikleri (v5.0)
 
 - **📂 Video Yükle ve Analiz Et:** Seçtiğiniz `.mp4` antrenman videosunu analiz eder, iskelet ve eklem açı yayını video üzerinde oynatır, alt zaman çizelgesinde (*timeline*) ve canlı açı grafiğinde tepe/çukur/hata bölgelerini gösterir. Ayrıca **Ajan 5 (`TrainedModelInferenceAgent`)** aracılığıyla kendi eğittiğimiz PyTorch modellerinin egzersiz güven oranını (`ml_confidence`) ve ML form skorunu (`ml_form_score`) rapor panelinde sunar.
 - **🤖 Algılama Modeli Seçicisi:** Üst araç çubuğundan anlık olarak modeller arasında geçiş yapabilirsiniz:
@@ -357,7 +360,7 @@ python kas_analiz_sistemi.py
 # egzersiz_siniflandirma_modeli.pt, model_egitim_metrikleri.json ve eğitim grafiklerini üretir
 python egitim_ve_degerlendirme.py
 
-# Veritabanındaki verilerden 12 videoluk zaman serisi analiz görselini üretir
+# Veritabanındaki verilerden 24 videoluk zaman serisi analiz görselini üretir
 python plot_analysis_dashboard.py
 ```
 
@@ -365,25 +368,25 @@ python plot_analysis_dashboard.py
 
 ```text
 kas_analiz_projesi/
-├── kas_analiz_arayuzu.py                  # Tkinter + OpenCV Masaüstü Görsel Analiz Arayüzü (v4.0)
-├── kas_analiz_sistemi.py                  # İki Katmanlı Füzyon, 5 Otonom Ajan (Ajan 5 dahil), DB ve Threading Motoru
-├── egitim_ve_degerlendirme.py             # Katman 2 PyTorch Eğitim & Değerlendirme (Model A: 80 Epoch, Model B: 60 Epoch)
+├── kas_analiz_arayuzu.py                  # Tkinter + OpenCV Masaüstü Görsel Analiz Arayüzü (v5.0)
+├── kas_analiz_sistemi.py                  # İki Katmanlı Füzyon, 5 Otonom Ajan (8 Sınıf + REAR + Gelişmiş Form), DB ve Threading Motoru
+├── egitim_ve_degerlendirme.py             # Katman 2 PyTorch Eğitim & Değerlendirme (Model A: 80 Epoch 8-Sınıf, Model B: 60 Epoch)
 ├── egzersiz_siniflandirma_modeli.pt       # Eğitilmiş PyTorch Model A & Model B Ağırlıkları + Normalizasyon İstatistikleri
-├── model_egitim_metrikleri.json           # Epoch Geçmişi, Confusion Matrix, Precision/Recall/F1 ve Test Raporu JSON'u
+├── model_egitim_metrikleri.json           # Epoch Geçmişi, 8x8 & 2x2 Confusion Matrix, Precision/Recall/F1 ve Test Raporu JSON'u
 ├── egitim_epoch_loss_accuracy.png         # Model A (80 Epoch) ve Model B (60 Epoch) Epoch vs. Loss/Accuracy Grafiği
-├── egitim_confusion_matrix.png            # Model A (4x4) ve Model B (2x2) Karmaşıklık Matrisi Görseli
-├── plot_analysis_dashboard.py             # 12 Videoluk Zaman Serisi ve Find-Peaks Analiz Panosu Üreticisi
+├── egitim_confusion_matrix.png            # Model A (8x8) ve Model B (2x2) Karmaşıklık Matrisi Görseli
+├── plot_analysis_dashboard.py             # 24 Videoluk Zaman Serisi ve Find-Peaks Analiz Panosu Üreticisi
 ├── schema_3nf.sql                         # 3NF SQLite Veritabanı Şeması (videos, frames, keypoints, angles)
-├── antrenman_analiz.db                    # 12 Antrenman Videosunun İşlenmiş 3NF SQLite Veritabanı
-├── spor_algilama_zaman_serisi_analizi.png # 12 Videoluk Zaman Serisi ve Tepe Noktası Analiz Görseli
+├── antrenman_analiz.db                    # 24 Antrenman Videosunun İşlenmiş 3NF SQLite Veritabanı (19.619 Kare)
+├── spor_algilama_zaman_serisi_analizi.png # 24 Videoluk Zaman Serisi ve Tepe Noktası Analiz Görseli
 ├── yolo11n-pose.pt                        # Katman 1: Ultralytics YOLOv11-Pose (MS COCO 300 Epoch) Model Ağırlığı
 ├── pose_landmarker_full.task              # Katman 1: MediaPipe BlazePose 33 Landmark Model Dosyası
 ├── requirements.txt                       # Python Kütüphane Bağımlılıkları (torch>=2.0.0 dahil)
-├── Baslat.bat                             # Windows Tek Tık Masaüstü Programı Başlatıcı
+├── Baslat.bat                             # Windows Tek Tık Masaüstü Programı Başlatıcı (v5.0)
 ├── GitHub_Yukle.bat                       # Windows Tek Tık GitHub Yükleme Betiği
 ├── GITHUB_YUKLEME_REHBERI.md              # Adım Adım GitHub Yükleme Kılavuzu
 ├── .gitignore                             # Git Hariç Tutma Kuralları (venv ve büyük MP4 videoları hariç)
-└── README.md                              # Bitirme Projesi Akademik ve Teknik Dokümantasyonu (v4.0)
+└── README.md                              # Bitirme Projesi Akademik ve Teknik Dokümantasyonu (v5.0)
 ```
 
 ---
