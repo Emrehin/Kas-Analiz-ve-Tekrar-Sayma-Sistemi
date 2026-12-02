@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Kas Analiz ve Tekrar Sayma Sistemi - Masaüstü Görsel Analiz Programı (GUI v5.0 - Profesyonel Bitirme Projesi Sürümü)
+Kas Analiz ve Tekrar Sayma Sistemi - Masaüstü Görsel Analiz Programı (GUI v6.0 - Evrensel 22-Sınıf Sürümü)
 Hazırlayan: Emre Durak (Öğrenci No: 232511049)
 Bölüm: Bilgisayar Mühendisliği, Kırşehir Ahi Evran Üniversitesi
 
-Özellikler (v5.0):
+Özellikler (v6.0):
 - 2 Katmanlı Derin Öğrenme Mimarisi:
   * Katman 1: YOLOv11-Pose (yolo11n-pose.pt — MS COCO 300 Epoch) + MediaPipe PoseLandmarker (33 Eklem)
-  * Katman 2: 24 Video / 19.619 Kare Veri Setimizle Eğitilen PyTorch Modelleri (Model A: 80 Epoch 8 Egzersiz + Model B: 60 Epoch Form MLP)
+  * Katman 2: Çoklu Kaynak Veri Seti (Kaggle verified_data + 24 Salon Videosu) ile Eğitilen PyTorch Modelleri
+    (Model A: Res1D-CNN + BiGRU + Temporal Attention, 22 Egzersiz Sınıfı + Model B: Biyomekanik Form MLP)
 - Arayüz üzerinden Model / Ajan Seçimi: Hibrit Füzyon (PyTorch + YOLOv11 + MediaPipe), Sadece YOLOv11-Pose veya Sadece MediaPipe
-- 🧠 Model Eğitimi & Epoch Raporu Penceresi: Epoch vs. Loss/Accuracy grafiği, 8x8 & 2x2 Confusion Matrix, Precision/Recall/F1 tablosu ve tek tıkla yeniden eğitim
+- 🧠 Model Eğitimi & Epoch Raporu Penceresi: Epoch vs. Loss/Accuracy grafiği, 22x22 & 2x2 Confusion Matrix, Precision/Recall/F1 tablosu
 - 2. Dönem Threading Producer-Consumer Canlı Kamera Mimarisi (LiveCameraThreadingSystem)
 - 3NF SQLite Veritabanı Yönetim ve Denetim Penceresi (DB Browser)
 """
@@ -28,6 +29,8 @@ import numpy as np
 from PIL import Image, ImageTk
 
 from kas_analiz_sistemi import (
+    EXERCISE_CLASSES,
+    EXERCISE_MUSCLE_GROUP_MAP,
     DatabaseManager,
     LiveCameraThreadingSystem,
     PoseAndKinematicPipeline,
@@ -615,9 +618,9 @@ class TrainingReportWindow(tk.Toplevel):
 
         card_specs = [
             ("epochs", "⏱️ Toplam Epoch", "Model A / Model B Eğitim Turu", "#F59E0B"),
-            ("data", "🏷️ Etiketlenen Veri", "3NF Veritabanı Hacmi", "#38BDF8"),
-            ("perf", "🎯 Test Doğruluğu & Macro F1", "Görülmemiş Video + Blok Test", "#34D399"),
-            ("classes", "📊 Sınıf Sayısı", "8 Egzersiz + Biyomekanik Form", "#A78BFA"),
+            ("data", "🏷️ Etiketlenen Veri", "Önbellek + 3NF Veritabanı Hacmi", "#38BDF8"),
+            ("perf", "🎯 Test Doğruluğu & Macro F1", "Held-Out Resmi Test + Salon Testi", "#34D399"),
+            ("classes", "📊 Sınıf Sayısı", f"{len(EXERCISE_CLASSES)} Egzersiz + Biyomekanik Form", "#A78BFA"),
         ]
         self.card_vals: Dict[str, tk.Label] = {}
         self.card_subs: Dict[str, tk.Label] = {}
@@ -742,11 +745,11 @@ class TrainingReportWindow(tk.Toplevel):
         self.lbl_layer2_info = tk.Label(
             l2_box,
             text=(
-                "• Model A (ExerciseClassifierNet — 80 Epoch, Batch=16, AdamW):\n"
-                "  - 1D-CNN + Pencere İstatistik MLP (8 Egzersiz Sınıfı, 30-FPS normalize pencere).\n"
-                "  - Sızıntısız 15 Train + Class 2 Blok / 8 Görülmemiş Test + Blok bölmesi.\n\n"
+                f"• Model A (ExerciseClassifierNet v6.0 — {len(EXERCISE_CLASSES)} Egzersiz Sınıfı):\n"
+                "  - Res1D-CNN + 2-Katmanlı BiGRU + Temporal Attention + İstatistik MLP.\n"
+                "  - Sızıntısız video bazlı Train / Val / Held-Out Resmi Test bölmesi.\n\n"
                 "• Model B (FormQualityClassifierNet — 60 Epoch, Batch=32, AdamW):\n"
-                "  - Biyomekanik öznitelikler (açı, hız, T-Press, bel köprüleme, salınım, önkol).\n"
+                "  - 44 biyomekanik öznitelik (eklem açıları, hız, bel/kalça, simetri, ROM).\n"
                 "  - Class-Weighted CrossEntropy + Zamansal Blok Bölme."
             ),
             font=("Segoe UI", 9),
@@ -914,24 +917,25 @@ class TrainingReportWindow(tk.Toplevel):
         per_vids = ma.get("per_video_test_results", [])
         n_te_vids = len(per_vids)
         n_vid_ok = sum(1 for vr in per_vids if vr.get("is_correct_video"))
-        n_cls = len(meta.get("class_short_names", [])) or len(wm.get("per_class", [])) or 8
+        n_cls = len(meta.get("class_short_names", [])) or len(wm.get("per_class", [])) or len(EXERCISE_CLASSES)
         hp_a = ma.get("hyperparams", {})
         hp_b = mb.get("hyperparams", {})
+        arch_a = hp_a.get("arch", ma.get("architecture", "Res1D-CNN+BiGRU"))
 
         self.card_vals["perf"].configure(text=f"%{win_acc:.1f} / %{mac_f1:.1f}")
         self.card_subs["perf"].configure(text=f"Video Acc: %{vid_acc:.0f} ({n_vid_ok}/{n_te_vids}) | Form Val Acc: %{form_acc:.2f}")
 
         self.card_vals["classes"].configure(text=f"{n_cls} Egzersiz + 2 Form")
-        self.card_subs["classes"].configure(text="Pec Deck, Incline/Flat Bench, Shoulder, Pulldown, Row, Curl, Dip/Pushdown")
+        self.card_subs["classes"].configure(text=f"{n_cls} Egzersiz Sınıfı (Göğüs, Sırt, Omuz, Kol, Bacak, Karın)")
 
         self.lbl_layer2_info.configure(
             text=(
-                f"• Model A (ExerciseClassifierNet — {ep_a} Epoch, Batch={hp_a.get('batch_size', 16)}, {hp_a.get('optimizer', 'AdamW')}):\n"
-                f"  - 1D-CNN + İstatistik MLP (window={hp_a.get('window_size', 48)}, stride={hp_a.get('stride', 5)}, {meta.get('view_invariant_dim', 17)} view-inv kanal).\n"
-                f"  - {ma.get('split_strategy', 'Sızıntısız Video/Blok Bölme')}.\n\n"
+                f"• Model A ({arch_a} — {ep_a} Epoch, Batch={hp_a.get('batch_size', 64)}, {hp_a.get('optimizer', 'AdamW')}):\n"
+                f"  - window={hp_a.get('window_size', 60)}, stride={hp_a.get('stride', 10)}, {meta.get('view_invariant_dim', 32)} tam-vücut kanal ({n_cls} sınıf).\n"
+                f"  - {ma.get('split_strategy', 'Sızıntısız Video Bölme')}.\n\n"
                 f"• Model B (FormQualityClassifierNet — {ep_b} Epoch, Batch={hp_b.get('batch_size', 32)}, {hp_b.get('optimizer', 'AdamW')}):\n"
-                f"  - {meta.get('form_feature_dim', 28)} biyomekanik öznitelik (açı, hız, gövde/kalça köprüleme, omuz, önkol).\n"
-                f"  - {hp_b.get('loss', 'Class-Weighted CrossEntropy')} + Zamansal Blok Bölme ({tot_v} Video)."
+                f"  - {meta.get('form_feature_dim', 44)} biyomekanik öznitelik (açı, hız, gövde/kalça, omuz, önkol).\n"
+                f"  - {hp_b.get('loss', 'Class-Weighted CrossEntropy')} + Zamansal Blok Bölme."
             )
         )
 
@@ -1051,7 +1055,7 @@ class TrainingReportWindow(tk.Toplevel):
                     self.load_report_data()
                     messagebox.showinfo(
                         "Eğitim Tamamlandı",
-                        "Model A (80 Epoch) ve Model B (60 Epoch) güncel veritabanı verileriyle yeniden eğitildi ve sisteme yüklendi.",
+                        "Model A ve Model B güncel verilerle yeniden eğitildi ve sisteme yüklendi.",
                         parent=self,
                     )
 
@@ -1076,7 +1080,7 @@ class KasAnalizMasaustuProgrami:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(
-            "Kas Analiz ve Tekrar Sayma Sistemi v5.0 (2 Katmanlı PyTorch + YOLOv11 + MediaPipe) — Emre Durak (232511049)"
+            f"Kas Analiz ve Tekrar Sayma Sistemi v6.0 ({len(EXERCISE_CLASSES)} Sınıf PyTorch + YOLOv11 + MediaPipe) — Emre Durak (232511049)"
         )
         self.root.geometry("1360x860")
         self.root.minsize(1160, 750)
@@ -1111,9 +1115,14 @@ class KasAnalizMasaustuProgrami:
         header.pack(fill=tk.X, side=tk.TOP)
         header.pack_propagate(False)
 
+        ml_n_cls = (
+            len(self.pipeline.ml_agent.class_names)
+            if getattr(self.pipeline, "ml_agent", None) is not None and self.pipeline.ml_agent.is_loaded
+            else len(EXERCISE_CLASSES)
+        )
         tk.Label(
             header,
-            text="🏋️‍♂️ Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v5.0 — PyTorch 8-Sınıf + YOLOv11 + MediaPipe)",
+            text=f"🏋️‍♂️ Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v6.0 — PyTorch {ml_n_cls}-Sınıf + YOLOv11 + MediaPipe)",
             font=("Segoe UI", 11, "bold"),
             fg="#F8FAFC",
             bg="#1E293B",
@@ -1121,7 +1130,7 @@ class KasAnalizMasaustuProgrami:
 
         self.lbl_engine_badge = tk.Label(
             header,
-            text=f"Emre Durak (232511049) | Aktif Motor: {get_active_engine_Summary('HYBRID')}",
+            text=f"Emre Durak (232511049) | Aktif Motor: {get_active_engine_Summary('HYBRID', num_classes=ml_n_cls)}",
             font=("Segoe UI", 9, "bold"),
             fg="#38BDF8",
             bg="#1E293B",
@@ -1273,10 +1282,10 @@ class KasAnalizMasaustuProgrami:
         self.video_label = tk.Label(
             left_panel,
             text="Analiz etmek için yukarıdan '📂 Video Yükle ve Analiz Et' butonuna tıklayın.\n\n"
-            "🚀 v5.0 Profesyonel Bitirme Projesi Güncellemesi (8 Egzersiz Sınıfı + Bölgesel Form):\n"
+            "🚀 v6.0 Evrensel Bitirme Projesi Güncellemesi (22 Egzersiz Sınıfı + Bölgesel Form):\n"
             "• Ajan 1 & 2 (Katman 1 — YOLOv11-Pose + MediaPipe PoseLandmarker): Ana sporcuya kilitlenir ve 33 eklem füzyonu yapar.\n"
-            "• Ajan 3 & 5 (8 Egzersiz + Kadraj Tanıma): Ön / Arka / Yan (FRONT/REAR/SIDE) profilleri tanır; PyTorch 8-sınıf çıkarımıyla birleşir.\n"
-            "• Ajan 4 (Gelişmiş Bölgesel Form): T-Press, Bel Köprüleme, Yarım Tekrar, Gövde Salınımı ve Bel Eğimini bölgesel KIRMIZI işaretler.\n"
+            "• Ajan 3 & 5 (22 Egzersiz + Yatay/Dikey Kadraj): Res1D-CNN + BiGRU + Attention ile tüm temel kas gruplarını tanır.\n"
+            "• Ajan 4 (Gelişmiş Bölgesel Form): T-Press, Bel Köprüleme, Squat, Deadlift, Plank ve Salınım hatalarını KIRMIZI işaretler.\n"
             "• 3NF SQLite + Producer-Consumer WebCam: Tüm analizler (visibility > 0.75) ve canlı kamera oturumları 3NF DB'ye kaydedilir.",
             font=("Segoe UI", 10),
             fg="#94A3B8",
@@ -1459,8 +1468,13 @@ class KasAnalizMasaustuProgrami:
     def _on_engine_mode_change(self) -> None:
         mode = self.engine_mode_var.get()
         self.pipeline.set_engine_mode(mode)
+        ml_n_cls = (
+            len(self.pipeline.ml_agent.class_names)
+            if getattr(self.pipeline, "ml_agent", None) is not None and self.pipeline.ml_agent.is_loaded
+            else None
+        )
         self.lbl_engine_badge.configure(
-            text=f"Emre Durak (232511049) | Aktif Motor: {get_active_engine_Summary(mode)}"
+            text=f"Emre Durak (232511049) | Aktif Motor: {get_active_engine_Summary(mode, num_classes=ml_n_cls)}"
         )
 
     def select_and_analyze_video(self) -> None:
@@ -1523,7 +1537,9 @@ class KasAnalizMasaustuProgrami:
             else ("Arka Profil" if res.camera_view == "REAR"
             else ("Yan Profil - Sol" if res.camera_view == "SIDE_LEFT" else "Yan Profil - Sağ"))
         )
-        self.lbl_exercise.configure(text=f"{res.predicted_exercise} [{view_badge}]", fg="#F8FAFC")
+        muscle_grp = EXERCISE_MUSCLE_GROUP_MAP.get(res.predicted_exercise, "")
+        grp_suffix = f" | {muscle_grp}" if muscle_grp else ""
+        self.lbl_exercise.configure(text=f"{res.predicted_exercise} [{view_badge}{grp_suffix}]", fg="#F8FAFC")
         self.lbl_reps.configure(text=f"Toplam Tekrar: {res.rep_count}")
         self.lbl_rom.configure(text=f"ROM: {res.rom_deg:.1f}°")
         self.lbl_conf.configure(text=f"Güven: %{res.confidence * 100:.1f}")
@@ -1596,7 +1612,7 @@ class KasAnalizMasaustuProgrami:
         ]
         if getattr(res, "ml_confidence", 0.0) > 0.0:
             lines.append(
-                f"🧠 PyTorch Ajan 5 (80-Epoch): {res.ml_predicted_exercise} "
+                f"🧠 PyTorch Ajan 5: {res.ml_predicted_exercise} "
                 f"(ML Güven: %{res.ml_confidence * 100:.1f} | ML Form Skoru: %{res.ml_form_score:.1f})"
             )
         lines.extend([
