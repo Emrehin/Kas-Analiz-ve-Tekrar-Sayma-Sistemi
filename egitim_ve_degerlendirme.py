@@ -325,16 +325,29 @@ def load_dataset_from_db(db_path: str) -> List[Dict[str, Any]]:
 def load_cached_v6_dataset(
     cache_dir: str = DEFAULT_CACHE_DIR,
     min_valid_pose_ratio: float = 0.30,
+    use_quality_manifest: bool = True,
 ) -> List[Dict[str, Any]]:
     """toplu_egitim_hazirla.py tarafından üretilen .npz öznitelik önbelleğini yükler."""
     if not os.path.isdir(cache_dir):
         return []
+
+    rejected_keys = set()
+    if use_quality_manifest:
+        qm_path = os.path.join(cache_dir, "quality_manifest.json")
+        if os.path.isfile(qm_path):
+            try:
+                with open(qm_path, "r", encoding="utf-8") as mf:
+                    qm = json.load(mf)
+                rejected_keys = set(qm.get("rejected_cache_keys", []))
+            except Exception:
+                rejected_keys = set()
 
     items: List[Dict[str, Any]] = []
     expected_dim = len(BIOMECH_FEATURE_NAMES)
     for fname in sorted(os.listdir(cache_dir)):
         if not fname.endswith(".npz") or fname.endswith(".tmp.npz"):
             continue
+        cache_key = fname[:-4]
         fpath = os.path.join(cache_dir, fname)
         try:
             with np.load(fpath, allow_pickle=False) as d:
@@ -350,6 +363,8 @@ def load_cached_v6_dataset(
                 if not (0 <= label_id < len(EXERCISE_CLASSES)):
                     continue
                 split_str = str(d["split"])
+                if split_str != "official_test" and cache_key in rejected_keys:
+                    continue
                 source_str = str(d["source"])
                 folder_str = str(d["folder"])
                 orig_name = str(d["filename"])
@@ -559,7 +574,7 @@ def train_exercise_classifier(
                     "weight_mult": 1.0,
                 })
             else:
-                lbl = USER_GYM_TRAIN_VIDEOS.get(fn, item.get("label_id"))
+                lbl = USER_GYM_TRAIN_VIDEOS.get(fn)
                 if lbl is not None:
                     user_train_items.append({
                         **item,
@@ -974,8 +989,11 @@ def train_form_classifier(
     X_tr_list, y_tr_list = [], []
     X_va_list, y_va_list = [], []
 
+    curated_gym_set = set(USER_GYM_TRAIN_VIDEOS.keys()) | set(USER_GYM_TEST_VIDEOS.keys())
     for item in dataset:
         fn = item["filename"]
+        if fn not in curated_gym_set:
+            continue
         n = item["n_frames"]
         feats = item["feats_form"]
         valid = item["valid_mask"]
@@ -1340,6 +1358,7 @@ def train_and_evaluate_models(
     epochs_b: int = 60,
     n_folds: int = 3,
     progress_cb: Optional[Callable[[str], None]] = None,
+    use_quality_manifest: bool = True,
 ) -> Dict[str, Any]:
     """
     Tüm v6.0 eğitim, değerlendirme, model kaydetme (.pt), JSON metrik kaydı (.json)
@@ -1351,7 +1370,7 @@ def train_and_evaluate_models(
         progress_cb(f"Veritabanı yükleniyor: {db_path}")
 
     db_dataset = load_dataset_from_db(db_path)
-    cached_dataset = load_cached_v6_dataset(cache_dir)
+    cached_dataset = load_cached_v6_dataset(cache_dir, use_quality_manifest=use_quality_manifest)
 
     db_frames = sum(d["n_frames"] for d in db_dataset)
     cache_frames = sum(d["n_frames"] for d in cached_dataset)
@@ -1404,7 +1423,7 @@ def train_and_evaluate_models(
 
     metrics_payload: Dict[str, Any] = {
         "meta": {
-            "version": "v6.1",
+            "version": "v6.3",
             "trained_at": trained_at,
             "elapsed_sec": elapsed_sec,
             "db_path": os.path.abspath(db_path),
@@ -1427,15 +1446,18 @@ def train_and_evaluate_models(
             "class_short_names": EXERCISE_SHORT_NAMES,
         },
         "layer1_pretrained": {
-            "name": "YOLOv11-Pose (yolo11n-pose.pt) + MediaPipe PoseLandmarker (pose_landmarker_full.task)",
+            "name": (
+                f"YOLOv11-Pose ({'yolo11s-pose.pt' if os.path.exists(os.path.join(SCRIPT_DIR, 'yolo11s-pose.pt')) else 'yolo11n-pose.pt'})"
+                f" + MediaPipe PoseLandmarker (pose_landmarker_full.task)"
+            ),
             "yolo_dataset": "MS COCO Keypoints (17 Eklem)",
             "yolo_pretrain_epochs": 300,
             "mediapipe_landmarks": "BlazePose 33 3B Eklem (visibility > 0.75)",
         },
         "model_a_exercise": {
             "architecture": (
-                f"ExerciseClassifierNet v6.1 (Inception-1D + Dilated SE-ResTCN + 1-Layer BiGRU + Attention, "
-                f"{ex_res['n_folds']}-Fold Ensemble, {len(VIEW_INVARIANT_INDICES)} Tam-Vücut Kanal)"
+                f"ExerciseClassifierNet v6.3 (Inception-1D + Dilated SE-ResTCN + 1-Layer BiGRU + Attention, "
+                f"{ex_res['n_folds']}-Fold GPU Ensemble, {len(VIEW_INVARIANT_INDICES)} Tam-Vücut Kanal)"
             ),
             "split_strategy": (
                 f"{ex_res['n_folds']}-Fold Stratified Ensemble ({len(ex_res['train_videos'])} Train / "
@@ -1572,6 +1594,7 @@ def main() -> None:
     parser.add_argument("--epochs-a", type=int, default=65, help="Model A fold başına epoch sayısı")
     parser.add_argument("--epochs-b", type=int, default=60, help="Model B epoch sayısı")
     parser.add_argument("--folds", type=int, default=3, help="Stratified K-Fold ensemble sayısı")
+    parser.add_argument("--no-quality-filter", action="store_true", help="quality_manifest.json filtresini devre dışı bırak")
     parser.add_argument("--dry-run", action="store_true", help="Yalnızca veri yükleme/bölme istatistiklerini yazdır")
     args = parser.parse_args()
 
@@ -1581,8 +1604,8 @@ def main() -> None:
 
     if args.dry_run:
         db_ds = load_dataset_from_db(args.db_path)
-        cache_ds = load_cached_v6_dataset(args.cache_dir)
-        print(f"[DRY-RUN] DB videoları: {len(db_ds)} | Önbellek videoları: {len(cache_ds)}")
+        cache_ds = load_cached_v6_dataset(args.cache_dir, use_quality_manifest=not args.no_quality_filter)
+        print(f"[DRY-RUN] DB videoları: {len(db_ds)} | Önbellek videoları: {len(cache_ds)} (kalite filtresi={'KAPALI' if args.no_quality_filter else 'AÇIK'})")
         return
 
     _set_windows_keep_awake(True)
@@ -1595,6 +1618,7 @@ def main() -> None:
             epochs_b=args.epochs_b,
             n_folds=args.folds,
             progress_cb=lambda msg: print(msg, flush=True),
+            use_quality_manifest=not args.no_quality_filter,
         )
     finally:
         _set_windows_keep_awake(False)

@@ -103,27 +103,31 @@ def get_active_engine_Summary(
     include_ml: Optional[bool] = None,
     num_classes: Optional[int] = None,
     is_ensemble: bool = False,
+    n_folds: Optional[int] = None,
 ) -> str:
     if include_ml is None:
         include_ml = TORCH_AVAILABLE and os.path.exists(DEFAULT_MODEL_PATH)
 
+    yolo_tag = "YOLOv11s" if os.path.exists(os.path.join(SCRIPT_DIR, "yolo11s-pose.pt")) else "YOLOv11"
+
     if include_ml:
         if num_classes is not None and num_classes >= 15:
-            ml_tag = "PyTorch v6.1 (22 Sınıf 3-Fold Ensemble)" if is_ensemble else "PyTorch v6.1 (22 Sınıf)"
+            fold_lbl = f"{n_folds}-Fold " if (n_folds is not None and n_folds > 1) else ""
+            ml_tag = f"PyTorch v6.3 (22 Sınıf {fold_lbl}Ensemble)" if is_ensemble else "PyTorch v6.3 (22 Sınıf)"
         else:
             ml_tag = "PyTorch Derin Model"
         if engine_mode == "HYBRID" and YOLO_AVAILABLE and MP_MODE != "NONE":
-            return f"{ml_tag} + YOLOv11 + MediaPipe"
+            return f"{ml_tag} + {yolo_tag} + MediaPipe"
         parts = [ml_tag]
         if YOLO_AVAILABLE and engine_mode in ("HYBRID", "YOLO"):
-            parts.append("YOLOv11")
+            parts.append(yolo_tag)
         if MP_MODE != "NONE" and engine_mode in ("HYBRID", "MEDIAPIPE"):
             parts.append("MediaPipe")
         return " + ".join(parts)
 
     models = []
     if YOLO_AVAILABLE and engine_mode in ("HYBRID", "YOLO"):
-        models.append("YOLOv11-Pose")
+        models.append(f"{yolo_tag}-Pose")
     if MP_MODE != "NONE" and engine_mode in ("HYBRID", "MEDIAPIPE"):
         models.append(f"MediaPipe ({MP_MODE})")
     models.append("Biyomekanik Ajanlar")
@@ -202,6 +206,8 @@ class VideoAnalysisResult:
     ml_predicted_exercise: str = ""
     ml_confidence: float = 0.0
     ml_form_score: float = 0.0
+    pose_detection_ratio: float = 1.0
+    is_valid_video: bool = True
 
 
 # ============================================================================
@@ -2203,6 +2209,7 @@ class PoseAndKinematicPipeline:
     MODEL_URL = "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task"
     MODEL_LOCAL = os.path.join(SCRIPT_DIR, "pose_landmarker_full.task")
     YOLO_LOCAL = os.path.join(SCRIPT_DIR, "yolo11n-pose.pt")
+    YOLO_SMALL_LOCAL = os.path.join(SCRIPT_DIR, "yolo11s-pose.pt")
 
     def __init__(
         self,
@@ -2217,16 +2224,25 @@ class PoseAndKinematicPipeline:
         self.mp_pose = None
         self.mp_landmarker = None
         self.yolo_model = None
+        self.yolo_variant = "yolo11n-pose.pt"
+        self.yolo_device = 0 if (TORCH_AVAILABLE and torch is not None and torch.cuda.is_available()) else "cpu"
+        self.yolo_half = (self.yolo_device != "cpu")
         self.subject_agent = ForegroundSubjectSelectorAgent()
         self.ml_agent = TrainedModelInferenceAgent() if load_ml else None
 
         self._init_models()
 
     def _init_models(self) -> None:
-        # 1. YOLOv11-Pose Modelini Yükle
+        # 1. YOLOv11-Pose Modelini Yükle (Varsa daha yüksek doğruluklu YOLOv11s-Pose tercih edilir)
         if YOLO_AVAILABLE and YOLO_CLASS is not None:
             try:
-                yolo_path = self.YOLO_LOCAL if os.path.exists(self.YOLO_LOCAL) else "yolo11n-pose.pt"
+                if os.path.exists(self.YOLO_SMALL_LOCAL):
+                    yolo_path = self.YOLO_SMALL_LOCAL
+                elif os.path.exists(self.YOLO_LOCAL):
+                    yolo_path = self.YOLO_LOCAL
+                else:
+                    yolo_path = "yolo11s-pose.pt"
+                self.yolo_variant = os.path.basename(yolo_path)
                 self.yolo_model = YOLO_CLASS(yolo_path)
             except Exception as e:
                 print(f"[UYARI] YOLOv11-Pose yüklenemedi: {e}")
@@ -2301,11 +2317,26 @@ class PoseAndKinematicPipeline:
 
         h, w = frame_bgr.shape[:2]
         try:
-            results = self.yolo_model.predict(frame_bgr, verbose=False, conf=0.25, imgsz=480)
-            if not results or len(results) == 0:
-                return None, None
-            r0 = results[0]
-            if r0.boxes is None or r0.keypoints is None or len(r0.boxes) == 0:
+            def _yolo_predict(c_thr: float, img_sz: int):
+                try:
+                    return self.yolo_model.predict(
+                        frame_bgr, verbose=False, conf=c_thr, imgsz=img_sz,
+                        device=self.yolo_device, half=self.yolo_half,
+                    )
+                except Exception:
+                    self.yolo_half = False
+                    return self.yolo_model.predict(
+                        frame_bgr, verbose=False, conf=c_thr, imgsz=img_sz,
+                        device=self.yolo_device, half=False,
+                    )
+
+            results = _yolo_predict(0.25, 480)
+            r0 = results[0] if (results and len(results) > 0) else None
+            if (r0 is None or r0.boxes is None or r0.keypoints is None or len(r0.boxes) == 0) and min(h, w) < 420:
+                results = _yolo_predict(0.18, 640)
+                r0 = results[0] if (results and len(results) > 0) else None
+
+            if r0 is None or r0.boxes is None or r0.keypoints is None or len(r0.boxes) == 0:
                 return None, None
 
             boxes_xyxy = r0.boxes.xyxy.cpu().numpy()
@@ -2414,6 +2445,23 @@ class PoseAndKinematicPipeline:
         if yolo_kps is None and mp_kps is None:
             return None
 
+        aspect_hw = float(frame_bgr.shape[0]) / max(1.0, float(frame_bgr.shape[1]))
+        is_horizontal_body = False
+        if roi_box is not None:
+            bx1, by1, bx2, by2 = roi_box
+            if (bx2 - bx1) > (by2 - by1) * 1.12:
+                is_horizontal_body = True
+        if yolo_kps is not None:
+            sh_cands = [yolo_kps[k] for k in (11, 12) if k in yolo_kps]
+            hip_cands = [yolo_kps[k] for k in (23, 24) if k in yolo_kps]
+            if sh_cands and hip_cands:
+                sh_mx = float(np.mean([c[0] for c in sh_cands]))
+                sh_my = float(np.mean([c[1] for c in sh_cands]))
+                hip_mx = float(np.mean([c[0] for c in hip_cands]))
+                hip_my = float(np.mean([c[1] for c in hip_cands]))
+                if abs(sh_mx - hip_mx) > abs(sh_my - hip_my) * aspect_hw * 1.15:
+                    is_horizontal_body = True
+
         fused: Dict[int, Tuple[float, float, float, float]] = {}
 
         # 17 temel COCO/BlazePose eklemini birleştir
@@ -2426,18 +2474,30 @@ class PoseAndKinematicPipeline:
                 mx, my, mz, mc = m_pt
                 dist = math.hypot(yx - mx, yy - my)
 
-                # Eğer MediaPipe noktası YOLO noktasından çok uzağa (arka plana/makine koluna) kaydıysa YOLO'yu baz al
-                if dist > 0.14 and yc >= 0.45:
-                    fused[bp_id] = (yx, yy, mz, max(yc, 0.82))
+                if is_horizontal_body:
+                    # Yatay / sırtüstü / şınav pozisyonlarında MediaPipe BlazePose göğse/karna kayabilir; YOLOv11-Pose baskın tutulur
+                    if dist > 0.06 and yc >= 0.35:
+                        fused[bp_id] = (yx, yy, mz, float(yc))
+                    else:
+                        wy = (yc ** 1.5) * 3.5
+                        wm = (mc ** 1.5) * 0.45
+                        w_sum = max(1e-5, wy + wm)
+                        fx = (wy * yx + wm * mx) / w_sum
+                        fy = (wy * yy + wm * my) / w_sum
+                        fused[bp_id] = (fx, fy, mz, float(yc))
                 else:
-                    # YOLO gövde/eklem merkezinde çok kararlıdır; güven ağırlıklı füzyon
-                    wy = (yc ** 1.5) * 1.35
-                    wm = (mc ** 1.5) * 1.00
-                    w_sum = max(1e-5, wy + wm)
-                    fx = (wy * yx + wm * mx) / w_sum
-                    fy = (wy * yy + wm * my) / w_sum
-                    fvis = max(yc, mc)
-                    fused[bp_id] = (fx, fy, mz, fvis)
+                    # Eğer MediaPipe noktası YOLO noktasından çok uzağa (arka plana/makine koluna) kaydıysa YOLO'yu baz al
+                    if dist > 0.11 and yc >= 0.45:
+                        fused[bp_id] = (yx, yy, mz, max(yc, 0.80))
+                    else:
+                        # YOLO gövde/eklem merkezinde çok kararlıdır; güven ağırlıklı füzyon
+                        wy = (yc ** 1.5) * 1.35
+                        wm = (mc ** 1.5) * 1.00
+                        w_sum = max(1e-5, wy + wm)
+                        fx = (wy * yx + wm * mx) / w_sum
+                        fy = (wy * yy + wm * my) / w_sum
+                        fvis = max(yc, mc) if dist <= 0.08 else yc
+                        fused[bp_id] = (fx, fy, mz, fvis)
             elif y_pt is not None:
                 yx, yy, yc = y_pt
                 fused[bp_id] = (yx, yy, 0.0, yc)
@@ -2488,6 +2548,27 @@ class PoseAndKinematicPipeline:
         if n_frames == 0:
             return []
 
+        valid_frame_indices = [i for i in range(n_frames) if raw_kps[i] is not None]
+        if not valid_frame_indices:
+            return [[(lm_id, 0.5, 0.5, 0.0, 0.0) for lm_id in range(33)] for _ in range(n_frames)]
+
+        first_v = valid_frame_indices[0]
+        last_v = valid_frame_indices[-1]
+        edge_pad = max(6, int(round(fps * 0.35)))
+        max_gap = max(18, int(round(fps * 1.0)))
+
+        frame_has_person = np.zeros(n_frames, dtype=bool)
+        start_active = max(0, first_v - edge_pad)
+        end_active = min(n_frames - 1, last_v + edge_pad)
+        frame_has_person[start_active:end_active + 1] = True
+        for a, b in zip(valid_frame_indices, valid_frame_indices[1:]):
+            if (b - a) > max_gap:
+                half_pad = edge_pad // 2
+                gap_s = a + half_pad + 1
+                gap_e = b - half_pad
+                if gap_e > gap_s:
+                    frame_has_person[gap_s:gap_e] = False
+
         coords = np.full((n_frames, 33, 4), np.nan, dtype=np.float64)
         for i in range(n_frames):
             if raw_kps[i] is not None:
@@ -2513,6 +2594,10 @@ class PoseAndKinematicPipeline:
                 coords[:, lm_id] = coords[v_idx, lm_id]
             else:
                 coords[:, lm_id] = [0.5, 0.5, 0.0, 0.0]
+
+        for i in range(n_frames):
+            if not frame_has_person[i]:
+                coords[i, :, 3] = 0.0
 
         smoothed_list: List[List[Tuple[int, float, float, float, float]]] = []
         for i in range(n_frames):
@@ -2626,11 +2711,76 @@ class PoseAndKinematicPipeline:
         all_keypoints: List[List[Tuple[int, float, float, float, float]]],
         aspect_hw: float,
         bg_cam_motion: Optional[np.ndarray] = None,
-        min_rep_duration_sec: float = 1.10
+        min_rep_duration_sec: float = 1.10,
+        pose_detection_ratio: float = 1.0,
+        is_valid_video: bool = True,
+        video_resolution: Tuple[int, int] = (0, 0),
     ) -> Tuple[VideoAnalysisResult, np.ndarray, Dict[str, Tuple[np.ndarray, np.ndarray, np.ndarray]]]:
         """Eklem dizisinden hareket tanıma, açı serileri, tekrar sayma ve form raporunu üretir."""
         n_frames = len(all_keypoints)
         eff_fps = max(1.0, fps / max(1, self.frame_skip))
+
+        has_ml = getattr(self, "ml_agent", None) is not None and self.ml_agent.is_loaded
+        ml_num_cls = len(self.ml_agent.class_names) if has_ml else 0
+        ml_folds = len(getattr(self.ml_agent, "exercise_models", [])) if has_ml else 0
+        active_info = get_active_engine_Summary(
+            self.engine_mode,
+            include_ml=has_ml,
+            num_classes=ml_num_cls if has_ml else None,
+            is_ensemble=(has_ml and ml_folds > 1),
+            n_folds=ml_folds if has_ml else None,
+        )
+
+        if not is_valid_video:
+            valid_mask = np.zeros(n_frames, dtype=int)
+            zeros = np.zeros(n_frames, dtype=np.float64)
+            angle_records = {
+                k: (zeros.copy(), zeros.copy(), valid_mask.copy())
+                for k in ("elbow_angle", "shoulder_angle", "chest_fly_angle", "hip_torso_angle", "knee_angle")
+            }
+            vw, vh = video_resolution
+            res_txt = f"{vw}x{vh}" if (vw > 0 and vh > 0) else "Bilinmiyor"
+            warnings_inv = [
+                f"⚠️ Sporcu Algılanamadı: Videodaki örneklenen karelerin yalnızca %{pose_detection_ratio * 100.0:.1f}'inde güvenilir insan iskeleti tespit edildi (en az %15 gereklidir).",
+                f"📌 Video Çözünürlüğü: {res_txt} | Süre: {duration_sec:.1f} sn ({n_frames} kare).",
+                "🔎 Olası Nedenler: Çok düşük video çözünürlüğü (< 480p), uzun giriş/logo ekranı, sporcunun kadraj dışında veya aşırı örtülü olması ya da insan içermeyen klip.",
+                "💡 Öneri: En az 480p/720p netlikte, sporcunun ana eklemlerinin net göründüğü kesintisiz bir antrenman videosu yükleyin.",
+            ]
+            invalid_res = VideoAnalysisResult(
+                video_name=video_name,
+                fps=float(fps),
+                total_frames=int(total_frames),
+                processed_frames=n_frames,
+                duration_sec=float(duration_sec),
+                predicted_exercise="Sporcu Algılanamadı (Geçersiz / Düşük Kalite Video)",
+                confidence=0.0,
+                rep_count=0,
+                primary_joint="elbow_angle",
+                rom_deg=0.0,
+                min_angle_deg=0.0,
+                max_angle_deg=0.0,
+                form_score=0.0,
+                form_status="UYARI: VİDEODA SPORCU TESPİT EDİLEMEDİ (%0.0)",
+                form_warnings=warnings_inv,
+                peak_frames=[],
+                trough_frames=[],
+                smoothed_signal=zeros.copy(),
+                torso_signal=zeros.copy(),
+                asymmetry_signal=zeros.copy(),
+                frame_error_reasons=["Videoda Sporcu Algilanamadi (Dusuk Cozunurluk / Kadraj Disi)"] * n_frames,
+                frame_error_parts=["NONE"] * n_frames,
+                shoulder_abd_signal=zeros.copy(),
+                forearm_tilt_signal=zeros.copy(),
+                features={},
+                camera_view="FRONT",
+                active_model_info=active_info,
+                ml_predicted_exercise="",
+                ml_confidence=0.0,
+                ml_form_score=0.0,
+                pose_detection_ratio=float(pose_detection_ratio),
+                is_valid_video=False,
+            )
+            return invalid_res, valid_mask, angle_records
 
         predicted_ex, confidence, primary_joint, camera_view, features = ExerciseActionRecognitionAgent.classify_exercise_and_view(
             all_keypoints, eff_fps, aspect_hw=aspect_hw
@@ -2838,6 +2988,10 @@ class PoseAndKinematicPipeline:
         )
         if "Plank" in predicted_ex:
             form_warnings.insert(0, f"İzometrik Core Tutuş Süresi: {duration_sec:.1f} sn (Tekrar sayımı izometrik harekette uygulanmaz).")
+        if pose_detection_ratio < 0.55:
+            form_warnings.append(
+                f"Video Kalite Notu: Karelerin %{pose_detection_ratio * 100.0:.1f}'inde sporcu net tespit edildi (giriş/çıkış ekranı veya düşük çözünürlük olabilir)."
+            )
 
         angle_records = {}
         for j_name, (r_arr, s_arr) in joint_map.items():
@@ -2873,15 +3027,12 @@ class PoseAndKinematicPipeline:
             forearm_tilt_signal=sm_ForearmTilt,
             features=features,
             camera_view=camera_view,
-            active_model_info=get_active_engine_Summary(
-                self.engine_mode,
-                include_ml=has_ml,
-                num_classes=ml_num_cls if has_ml else None,
-                is_ensemble=(has_ml and len(getattr(self.ml_agent, "exercise_models", [])) > 1),
-            ),
+            active_model_info=active_info,
             ml_predicted_exercise=ml_predicted_ex or predicted_ex,
             ml_confidence=ml_confidence,
             ml_form_score=ml_form_score if has_ml else form_score,
+            pose_detection_ratio=float(pose_detection_ratio),
+            is_valid_video=True,
         )
         return result, valid_mask, angle_records
 
@@ -2914,6 +3065,7 @@ class PoseAndKinematicPipeline:
         prev_gray = None
         idx = 0
         aspect_hw = 1.7778
+        video_wh = (0, 0)
 
         while True:
             ret, raw_frame = cap.read()
@@ -2926,6 +3078,7 @@ class PoseAndKinematicPipeline:
 
             frame = self._ensure_upright(raw_frame)
             fh, fw = frame.shape[:2]
+            video_wh = (int(fw), int(fh))
             aspect_hw = float(fh) / max(1.0, float(fw))
 
             frame_indices.append(idx)
@@ -2959,10 +3112,15 @@ class PoseAndKinematicPipeline:
         eff_fps = fps / self.frame_skip
 
         valid_model_frames = sum(1 for kp in raw_keypoints_seq if kp is not None)
-        if valid_model_frames >= max(3, int((n_frames / pose_stride) * 0.35)):
+        sampled_count = max(1, (n_frames + pose_stride - 1) // pose_stride)
+        pose_det_ratio = valid_model_frames / float(sampled_count)
+        min_req = max(3, int(sampled_count * 0.15))
+        is_valid_video = (n_frames > 0 and valid_model_frames >= min_req)
+
+        if is_valid_video:
             all_keypoints = self._smooth_and_interpolate_keypoints(raw_keypoints_seq, n_frames, eff_fps)
         else:
-            # Yalnızca hiçbir derin model kurulu değilse optik akış yedeklemesi
+            # Yeterli insan iskeleti tespit edilemezse sahte yüksek görünürlük üretmeden sıfırla
             all_keypoints = self._fallback_optical_flow_keypoints(small_frames, n_frames)
 
         result, valid_mask, angle_records = self.build_analysis_result(
@@ -2974,7 +3132,10 @@ class PoseAndKinematicPipeline:
             all_keypoints=all_keypoints,
             aspect_hw=aspect_hw,
             bg_cam_motion=np.array(bg_cam_motion),
-            min_rep_duration_sec=1.10
+            min_rep_duration_sec=1.10,
+            pose_detection_ratio=pose_det_ratio,
+            is_valid_video=is_valid_video,
+            video_resolution=video_wh,
         )
 
         if render_output_path:
@@ -2991,10 +3152,10 @@ class PoseAndKinematicPipeline:
     def _fallback_optical_flow_keypoints(
         self, small_frames: List[np.ndarray], n_frames: int
     ) -> List[List[Tuple[int, float, float, float, float]]]:
-        """Hiçbir derin öğrenme modeli bulunamazsa devreye giren yedek optik akış iskelet oluşturucu."""
+        """Derin öğrenme modeli insan tespit edemediğinde görünürlüğü 0.0 tutarak sahte iskelet/skor üretimini engeller."""
         kps_all = []
         for _ in range(n_frames):
-            kp_frame = [(lm_id, 0.5, 0.5, 0.0, 0.85) for lm_id in range(33)]
+            kp_frame = [(lm_id, 0.5, 0.5, 0.0, 0.0) for lm_id in range(33)]
             kps_all.append(kp_frame)
         return kps_all
 
@@ -3283,12 +3444,18 @@ class PoseAndKinematicPipeline:
             return frame, True, "Normal"
 
         h, w = frame.shape[:2]
+        ui_scale = float(np.clip(min(w / 900.0, h / 650.0), 0.42, 1.15))
         aspect_hw = float(h) / max(1.0, float(w))
         kps = {
             lm_id: (int(round(x * w)), int(round(y * h)), float(x), float(y), float(vis))
             for lm_id, x, y, z, vis in all_keypoints[p_idx]
         }
-        is_valid = bool(valid_mask[p_idx]) if p_idx < len(valid_mask) else True
+        is_valid_vid = bool(getattr(result, "is_valid_video", True))
+        pose_det_ratio = float(getattr(result, "pose_detection_ratio", 1.0))
+        core_vis_cnt = sum(1 for j in (11, 12, 13, 14, 15, 16, 23, 24) if j in kps and kps[j][4] >= 0.25)
+        has_pose_on_frame = bool(is_valid_vid and core_vis_cnt >= 4)
+
+        is_valid = bool(valid_mask[p_idx]) if p_idx < len(valid_mask) else is_valid_vid
         reason = result.frame_error_reasons[p_idx] if p_idx < len(result.frame_error_reasons) else "İdeal Biyomekanik Form"
 
         err_parts = getattr(result, "frame_error_parts", [])
@@ -3308,168 +3475,249 @@ class PoseAndKinematicPipeline:
 
         cam_view = getattr(result, "camera_view", "FRONT")
 
-        # Yan çekimde kameraya dönük olmayan (arka) kol ve bacak bağlantılarını filtrele ki çift çizgi karmaşası olmasın
+        def _pts_vis(*ids: int, min_v: float = 0.25) -> bool:
+            return all((i in kps and kps[i][4] >= min_v) for i in ids)
+
+        is_horiz_frame = False
+        if _pts_vis(11, 12, 23, 24, min_v=0.25):
+            sh_mx = 0.5 * (kps[11][2] + kps[12][2])
+            sh_my = 0.5 * (kps[11][3] + kps[12][3])
+            hip_mx = 0.5 * (kps[23][2] + kps[24][2])
+            hip_my = 0.5 * (kps[23][3] + kps[24][3])
+            if abs(sh_mx - hip_mx) > abs(sh_my - hip_my) * aspect_hw * 1.05:
+                is_horiz_frame = True
+
+        both_arms_clear = (
+            _pts_vis(11, 13, 15, min_v=0.40)
+            and _pts_vis(12, 14, 16, min_v=0.40)
+            and math.hypot(kps[15][2] - kps[16][2], kps[15][3] - kps[16][3]) > 0.08
+        )
+
+        show_left_arm = cam_view in ("FRONT", "REAR", "SIDE_LEFT") or is_horiz_frame or both_arms_clear
+        show_right_arm = cam_view in ("FRONT", "REAR", "SIDE_RIGHT") or is_horiz_frame or both_arms_clear
+
+        # Yan çekimde kameraya dönük olmayan (arka) kol ve bacak bağlantılarını filtrele; yatay/net çift kolda iki kolu da göster
         if cam_view == "SIDE_LEFT":
-            active_connections = [
-                (11, 13), (13, 15),  # Sol Kol
-                (11, 23),            # Sol Gövde
-                (23, 25), (25, 27)   # Sol Bacak
-            ]
+            active_connections = [(11, 13), (13, 15), (11, 23), (23, 25), (25, 27)]
             active_joints = [11, 13, 15, 23, 25, 27]
+            if is_horiz_frame or both_arms_clear:
+                active_connections.extend([(11, 12), (12, 14), (14, 16)])
+                active_joints.extend([12, 14, 16])
         elif cam_view == "SIDE_RIGHT":
-            active_connections = [
-                (12, 14), (14, 16),  # Sağ Kol
-                (12, 24),            # Sağ Gövde
-                (24, 26), (26, 28)   # Sağ Bacak
-            ]
+            active_connections = [(12, 14), (14, 16), (12, 24), (24, 26), (26, 28)]
             active_joints = [12, 14, 16, 24, 26, 28]
+            if is_horiz_frame or both_arms_clear:
+                active_connections.extend([(11, 12), (11, 13), (13, 15)])
+                active_joints.extend([11, 13, 15])
         else:
-            active_connections = POSE_CONNECTIONS
+            active_connections = list(POSE_CONNECTIONS)
             active_joints = [11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
 
-        # 1. Baş ve Boyun Bağlantısı
-        if 0 in kps and 11 in kps and 12 in kps:
-            if cam_view == "SIDE_LEFT":
-                neck_x, neck_y = kps[11][0], kps[11][1]
-            elif cam_view == "SIDE_RIGHT":
-                neck_x, neck_y = kps[12][0], kps[12][1]
-            else:
-                neck_x = (kps[11][0] + kps[12][0]) // 2
-                neck_y = (kps[11][1] + kps[12][1]) // 2
+        bone_w = max(2, int(round(5 * ui_scale)))
+        bone_out = max(4, int(round(9 * ui_scale)))
+        j_rad = max(3, int(round(6 * ui_scale)))
 
-            head_col = color_red if torso_bad else color_green
-            cv2.line(frame, (kps[0][0], kps[0][1]), (neck_x, neck_y), (15, 23, 42), 7, cv2.LINE_AA)
-            cv2.line(frame, (kps[0][0], kps[0][1]), (neck_x, neck_y), head_col, 4, cv2.LINE_AA)
-            cv2.circle(frame, (kps[0][0], kps[0][1]), 10, (255, 255, 255), -1, cv2.LINE_AA)
-            cv2.circle(frame, (kps[0][0], kps[0][1]), 7, head_col, -1, cv2.LINE_AA)
+        if has_pose_on_frame:
+            # 1. Baş ve Boyun Bağlantısı
+            if _pts_vis(0, min_v=0.25):
+                neck_pt_xy = None
+                if cam_view == "SIDE_LEFT" and not (is_horiz_frame or both_arms_clear) and _pts_vis(11, min_v=0.25):
+                    neck_pt_xy = (kps[11][0], kps[11][1])
+                elif cam_view == "SIDE_RIGHT" and not (is_horiz_frame or both_arms_clear) and _pts_vis(12, min_v=0.25):
+                    neck_pt_xy = (kps[12][0], kps[12][1])
+                elif _pts_vis(11, 12, min_v=0.25):
+                    neck_pt_xy = ((kps[11][0] + kps[12][0]) // 2, (kps[11][1] + kps[12][1]) // 2)
+                elif _pts_vis(11, min_v=0.25):
+                    neck_pt_xy = (kps[11][0], kps[11][1])
+                elif _pts_vis(12, min_v=0.25):
+                    neck_pt_xy = (kps[12][0], kps[12][1])
 
-        # 2. Uzuv Çizgileri (Dış koyu kontur + İç parlak yeşil/kırmızı anatomik çizgi)
-        for i1, i2 in active_connections:
-            if i1 in kps and i2 in kps:
-                if (i1, i2) in [(11, 23), (12, 24), (23, 24)]:
-                    seg_col = color_red if torso_bad else color_green
-                elif (i1, i2) in [(11, 13), (13, 15), (12, 14), (14, 16), (11, 12)]:
-                    seg_col = color_red if arms_bad else color_green
-                else:
-                    seg_col = color_green
+                if neck_pt_xy is not None:
+                    head_col = color_red if torso_bad else color_green
+                    cv2.line(frame, (kps[0][0], kps[0][1]), neck_pt_xy, (15, 23, 42), max(3, bone_out - 2), cv2.LINE_AA)
+                    cv2.line(frame, (kps[0][0], kps[0][1]), neck_pt_xy, head_col, max(2, bone_w - 1), cv2.LINE_AA)
+                    cv2.circle(frame, (kps[0][0], kps[0][1]), j_rad + 3, (255, 255, 255), -1, cv2.LINE_AA)
+                    cv2.circle(frame, (kps[0][0], kps[0][1]), j_rad + 1, head_col, -1, cv2.LINE_AA)
 
-                p1 = (kps[i1][0], kps[i1][1])
-                p2 = (kps[i2][0], kps[i2][1])
-                cv2.line(frame, p1, p2, (15, 23, 42), 9, cv2.LINE_AA)
-                cv2.line(frame, p1, p2, seg_col, 5, cv2.LINE_AA)
+            # 2. Uzuv Çizgileri (Dış koyu kontur + İç parlak yeşil/kırmızı anatomik çizgi)
+            for i1, i2 in active_connections:
+                if _pts_vis(i1, i2, min_v=0.25):
+                    if (i1, i2) in [(11, 23), (12, 24), (23, 24)]:
+                        seg_col = color_red if torso_bad else color_green
+                    elif (i1, i2) in [(11, 13), (13, 15), (12, 14), (14, 16), (11, 12)]:
+                        seg_col = color_red if arms_bad else color_green
+                    else:
+                        seg_col = color_green
 
-        # Ön/Arka çekimde omurga merkez hattını (Boyun -> Kalça Merkezi) yardımcı eksen olarak çiz
-        if cam_view in ("FRONT", "REAR") and 11 in kps and 12 in kps and 23 in kps and 24 in kps:
-            neck_pt = ((kps[11][0] + kps[12][0]) // 2, (kps[11][1] + kps[12][1]) // 2)
-            hip_pt = ((kps[23][0] + kps[24][0]) // 2, (kps[23][1] + kps[24][1]) // 2)
-            spine_col = color_red if torso_bad else color_green_dark
-            cv2.line(frame, neck_pt, hip_pt, spine_col, 2, cv2.LINE_AA)
+                    p1 = (kps[i1][0], kps[i1][1])
+                    p2 = (kps[i2][0], kps[i2][1])
+                    cv2.line(frame, p1, p2, (15, 23, 42), bone_out, cv2.LINE_AA)
+                    cv2.line(frame, p1, p2, seg_col, bone_w, cv2.LINE_AA)
 
-        # 3. Eklem Noktaları (Keypoint Circles)
-        for lm_id in active_joints:
-            if lm_id in kps:
-                px, py = kps[lm_id][0], kps[lm_id][1]
-                if lm_id in (23, 24):
-                    pt_col = color_red if torso_bad else color_green
-                elif lm_id in (11, 12, 13, 14, 15, 16):
-                    pt_col = color_red if arms_bad else color_green
-                else:
-                    pt_col = color_green
-                cv2.circle(frame, (px, py), 9, (15, 23, 42), -1, cv2.LINE_AA)
-                cv2.circle(frame, (px, py), 7, (255, 255, 255), -1, cv2.LINE_AA)
-                cv2.circle(frame, (px, py), 5, pt_col, -1, cv2.LINE_AA)
+            # Ön/Arka çekimde omurga merkez hattını (Boyun -> Kalça Merkezi) yardımcı eksen olarak çiz
+            if cam_view in ("FRONT", "REAR") and _pts_vis(11, 12, 23, 24, min_v=0.25):
+                neck_pt = ((kps[11][0] + kps[12][0]) // 2, (kps[11][1] + kps[12][1]) // 2)
+                hip_pt = ((kps[23][0] + kps[24][0]) // 2, (kps[23][1] + kps[24][1]) // 2)
+                spine_col = color_red if torso_bad else color_green_dark
+                cv2.line(frame, neck_pt, hip_pt, spine_col, max(1, int(round(2 * ui_scale))), cv2.LINE_AA)
+
+            # 3. Eklem Noktaları (Keypoint Circles)
+            for lm_id in active_joints:
+                if _pts_vis(lm_id, min_v=0.25):
+                    px, py = kps[lm_id][0], kps[lm_id][1]
+                    if lm_id in (23, 24):
+                        pt_col = color_red if torso_bad else color_green
+                    elif lm_id in (11, 12, 13, 14, 15, 16):
+                        pt_col = color_red if arms_bad else color_green
+                    else:
+                        pt_col = color_green
+                    cv2.circle(frame, (px, py), j_rad + 3, (15, 23, 42), -1, cv2.LINE_AA)
+                    cv2.circle(frame, (px, py), j_rad + 1, (255, 255, 255), -1, cv2.LINE_AA)
+                    cv2.circle(frame, (px, py), j_rad - 1, pt_col, -1, cv2.LINE_AA)
 
         # 4. Yapılan Harekete Göre Aktif Eklem Üzerinde Gerçek Açı Yayı (Arc) ve Derece Etiketi
         curr_angle = float(result.smoothed_signal[p_idx]) if p_idx < len(result.smoothed_signal) else 0.0
         arc_col = color_green if is_valid else color_red
         arm_arc_col = color_red if arms_bad else color_green
         p_joint = result.primary_joint
-
-        if p_joint == "chest_fly_angle":
-            if cam_view in ("FRONT", "REAR") and 11 in kps and 12 in kps and 15 in kps and 16 in kps:
-                chest_v = ((kps[11][0] + kps[12][0]) // 2, (kps[11][1] + kps[12][1]) // 2)
-                draw_joint_angle_badge(frame, (kps[15][0], kps[15][1]), chest_v, (kps[16][0], kps[16][1]), curr_angle, arm_arc_col, "ACIS: ")
-            elif cam_view == "SIDE_RIGHT" and 12 in kps and 16 in kps and 24 in kps:
-                draw_joint_angle_badge(frame, (kps[16][0], kps[16][1]), (kps[12][0], kps[12][1]), (kps[24][0], kps[24][1]), curr_angle, arm_arc_col, "ACIS: ")
-            elif cam_view == "SIDE_LEFT" and 11 in kps and 15 in kps and 23 in kps:
-                draw_joint_angle_badge(frame, (kps[15][0], kps[15][1]), (kps[11][0], kps[11][1]), (kps[23][0], kps[23][1]), curr_angle, arm_arc_col, "ACIS: ")
-
-        elif p_joint == "shoulder_angle":
-            if cam_view in ("FRONT", "REAR", "SIDE_LEFT") and 11 in kps and 13 in kps and 23 in kps:
-                l_sh_a = calculate_angle_atan2((kps[23][2], kps[23][3]), (kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), l_sh_a, arm_arc_col)
-            if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and 12 in kps and 14 in kps and 24 in kps:
-                r_sh_a = calculate_angle_atan2((kps[24][2], kps[24][3]), (kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), r_sh_a, color_cyan if cam_view in ("FRONT", "REAR") else arm_arc_col)
-            if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and 12 in kps and 14 in kps and 16 in kps:
-                r_el_a = calculate_angle_atan2((kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), (kps[16][2], kps[16][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), (kps[16][0], kps[16][1]), r_el_a, color_yellow)
-
-        elif p_joint == "knee_angle":
-            if cam_view in ("FRONT", "REAR", "SIDE_LEFT") and 23 in kps and 25 in kps and 27 in kps:
-                draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[25][0], kps[25][1]), (kps[27][0], kps[27][1]), curr_angle, arc_col)
-            if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and 24 in kps and 26 in kps and 28 in kps:
-                draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[26][0], kps[26][1]), (kps[28][0], kps[28][1]), curr_angle, color_cyan)
-
-        else:
-            # elbow_angle
-            el_pfx = "YARIM: " if ("Yarim" in reason and arms_bad) else ""
-            if cam_view in ("FRONT", "REAR", "SIDE_LEFT") and 11 in kps and 13 in kps and 15 in kps:
-                l_el_a = calculate_angle_atan2((kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), (kps[15][2], kps[15][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), (kps[15][0], kps[15][1]), l_el_a, arm_arc_col, el_pfx)
-            if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and 12 in kps and 14 in kps and 16 in kps:
-                r_el_a = calculate_angle_atan2((kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), (kps[16][2], kps[16][3]), aspect_hw)
-                col_r = arm_arc_col if (cam_view == "SIDE_RIGHT" or arms_bad) else color_cyan
-                draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), (kps[16][0], kps[16][1]), r_el_a, col_r, el_pfx)
-
-        # T-Press omuz sıkışma hatası varsa omuzlarda kırmızı abduksiyon açısı yayını çiz
-        if arms_bad and "T-Press" in reason:
-            if 11 in kps and 13 in kps and 23 in kps:
-                l_abd = calculate_angle_atan2((kps[23][2], kps[23][3]), (kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), l_abd, color_red, "OMUZ: ")
-            if 12 in kps and 14 in kps and 24 in kps:
-                r_abd = calculate_angle_atan2((kps[24][2], kps[24][3]), (kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), aspect_hw)
-                draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), r_abd, color_red, "OMUZ: ")
-
-        # Bel/Gövde / Köprüleme / Salınım hatası varsa Kalça ekleminde kırmızı yay göster
         torso_angle = float(result.torso_signal[p_idx]) if p_idx < len(result.torso_signal) else 175.0
-        if torso_bad:
-            if cam_view == "SIDE_RIGHT" and 12 in kps and 24 in kps and 26 in kps:
-                draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[24][0], kps[24][1]), (kps[26][0], kps[26][1]), torso_angle, color_red, "BEL: ")
-            elif 11 in kps and 23 in kps and 25 in kps:
-                draw_joint_angle_badge(frame, (kps[11][0], kps[11][1]), (kps[23][0], kps[23][1]), (kps[25][0], kps[25][1]), torso_angle, color_red, "BEL: ")
+
+        if has_pose_on_frame:
+            if p_joint == "chest_fly_angle":
+                if cam_view in ("FRONT", "REAR") and _pts_vis(11, 12, 15, 16, min_v=0.30):
+                    chest_v = ((kps[11][0] + kps[12][0]) // 2, (kps[11][1] + kps[12][1]) // 2)
+                    draw_joint_angle_badge(frame, (kps[15][0], kps[15][1]), chest_v, (kps[16][0], kps[16][1]), curr_angle, arm_arc_col, "ACIS: ")
+                elif cam_view == "SIDE_RIGHT" and _pts_vis(12, 16, 24, min_v=0.30):
+                    draw_joint_angle_badge(frame, (kps[16][0], kps[16][1]), (kps[12][0], kps[12][1]), (kps[24][0], kps[24][1]), curr_angle, arm_arc_col, "ACIS: ")
+                elif cam_view == "SIDE_LEFT" and _pts_vis(11, 15, 23, min_v=0.30):
+                    draw_joint_angle_badge(frame, (kps[15][0], kps[15][1]), (kps[11][0], kps[11][1]), (kps[23][0], kps[23][1]), curr_angle, arm_arc_col, "ACIS: ")
+
+            elif p_joint == "shoulder_angle":
+                if show_left_arm and _pts_vis(11, 13, 23, min_v=0.30):
+                    l_sh_a = calculate_angle_atan2((kps[23][2], kps[23][3]), (kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), aspect_hw)
+                    draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), l_sh_a, arm_arc_col)
+                if show_right_arm and _pts_vis(12, 14, 24, min_v=0.30):
+                    r_sh_a = calculate_angle_atan2((kps[24][2], kps[24][3]), (kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), aspect_hw)
+                    draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), r_sh_a, color_cyan if show_left_arm else arm_arc_col)
+                if show_right_arm and _pts_vis(12, 14, 16, min_v=0.30):
+                    r_el_a = calculate_angle_atan2((kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), (kps[16][2], kps[16][3]), aspect_hw)
+                    draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), (kps[16][0], kps[16][1]), r_el_a, color_yellow)
+
+            elif p_joint == "knee_angle":
+                if cam_view in ("FRONT", "REAR", "SIDE_LEFT") and _pts_vis(23, 25, 27, min_v=0.30):
+                    draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[25][0], kps[25][1]), (kps[27][0], kps[27][1]), curr_angle, arc_col)
+                if cam_view in ("FRONT", "REAR", "SIDE_RIGHT") and _pts_vis(24, 26, 28, min_v=0.30):
+                    draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[26][0], kps[26][1]), (kps[28][0], kps[28][1]), curr_angle, color_cyan)
+
+            else:
+                # elbow_angle — yakın veya açıkça seçilebilen kol(lar)da görünürlük >= 0.35 ise yay çiz
+                el_pfx = "YARIM: " if ("Yarim" in reason and arms_bad) else ""
+                l_ok = show_left_arm and _pts_vis(11, 13, 15, min_v=0.35)
+                r_ok = show_right_arm and _pts_vis(12, 14, 16, min_v=0.35)
+                if not l_ok and not r_ok:
+                    l_vis = min(kps[11][4], kps[13][4], kps[15][4]) if _pts_vis(11, 13, 15, min_v=0.25) else 0.0
+                    r_vis = min(kps[12][4], kps[14][4], kps[16][4]) if _pts_vis(12, 14, 16, min_v=0.25) else 0.0
+                    if l_vis >= r_vis and l_vis >= 0.30:
+                        l_ok = True
+                    elif r_vis >= 0.30:
+                        r_ok = True
+                if l_ok:
+                    l_el_a = calculate_angle_atan2((kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), (kps[15][2], kps[15][3]), aspect_hw)
+                    draw_joint_angle_badge(frame, (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), (kps[15][0], kps[15][1]), l_el_a, arm_arc_col, el_pfx)
+                if r_ok:
+                    r_el_a = calculate_angle_atan2((kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), (kps[16][2], kps[16][3]), aspect_hw)
+                    col_r = arm_arc_col if (not l_ok or arms_bad) else color_cyan
+                    draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), (kps[16][0], kps[16][1]), r_el_a, col_r, el_pfx)
+
+            # T-Press omuz sıkışma hatası varsa omuzlarda kırmızı abduksiyon açısı yayını çiz
+            if arms_bad and "T-Press" in reason:
+                if _pts_vis(11, 13, 23, min_v=0.30):
+                    l_abd = calculate_angle_atan2((kps[23][2], kps[23][3]), (kps[11][2], kps[11][3]), (kps[13][2], kps[13][3]), aspect_hw)
+                    draw_joint_angle_badge(frame, (kps[23][0], kps[23][1]), (kps[11][0], kps[11][1]), (kps[13][0], kps[13][1]), l_abd, color_red, "OMUZ: ")
+                if _pts_vis(12, 14, 24, min_v=0.30):
+                    r_abd = calculate_angle_atan2((kps[24][2], kps[24][3]), (kps[12][2], kps[12][3]), (kps[14][2], kps[14][3]), aspect_hw)
+                    draw_joint_angle_badge(frame, (kps[24][0], kps[24][1]), (kps[12][0], kps[12][1]), (kps[14][0], kps[14][1]), r_abd, color_red, "OMUZ: ")
+
+            # Bel/Gövde / Köprüleme / Salınım hatası varsa Kalça ekleminde kırmızı yay göster
+            if torso_bad:
+                if cam_view == "SIDE_RIGHT" and _pts_vis(12, 24, 26, min_v=0.30):
+                    draw_joint_angle_badge(frame, (kps[12][0], kps[12][1]), (kps[24][0], kps[24][1]), (kps[26][0], kps[26][1]), torso_angle, color_red, "BEL: ")
+                elif _pts_vis(11, 23, 25, min_v=0.30):
+                    draw_joint_angle_badge(frame, (kps[11][0], kps[11][1]), (kps[23][0], kps[23][1]), (kps[25][0], kps[25][1]), torso_angle, color_red, "BEL: ")
 
         # Tekrar ilerleme sayacı
         rep_events = sorted(result.peak_frames[:result.rep_count]) if len(result.peak_frames) >= result.rep_count else sorted(result.trough_frames[:result.rep_count])
         current_reps = sum(1 for rf in rep_events if p_idx >= rf)
 
-        # 5. Üst Bilgi Kartı (HUD)
+        # 5. Orantılı ve Taşmayan Üst Bilgi Kartı (Responsive HUD)
+        if not is_valid_vid:
+            arc_col = color_red
+        elif not has_pose_on_frame:
+            arc_col = color_yellow
+
+        margin = max(6, int(round(w * 0.012)))
+        hud_h = int(np.clip(h * 0.23, 74, 168))
+        x1, y1 = margin, margin
+        x2, y2 = max(x1 + 120, w - margin), min(h - margin, margin + hud_h)
+        max_text_w = max(80, (x2 - x1) - max(16, int(round(24 * ui_scale))))
+        tx = x1 + max(8, int(round(12 * ui_scale)))
+
         overlay = frame.copy()
-        cv2.rectangle(overlay, (12, 12), (w - 12, 178), (15, 23, 42), -1)
+        cv2.rectangle(overlay, (x1, y1), (x2, y2), (15, 23, 42), -1)
         cv2.addWeighted(overlay, 0.80, frame, 0.20, 0, frame)
-        cv2.rectangle(frame, (12, 12), (w - 12, 178), arc_col, 3)
+        cv2.rectangle(frame, (x1, y1), (x2, y2), arc_col, max(2, int(round(3 * ui_scale))))
+
+        def _put_fit(text: str, y_pos: int, base_fs: float, col: Tuple[int, int, int], base_thick: int) -> None:
+            txt = _tr_to_ascii(text)
+            fs = float(base_fs)
+            thk = max(1, int(base_thick))
+            while fs > 0.26:
+                cur_t = 1 if fs < 0.45 else thk
+                if cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, fs, cur_t)[0][0] <= max_text_w:
+                    cv2.putText(frame, txt, (tx, y_pos), cv2.FONT_HERSHEY_SIMPLEX, fs, col, cur_t, cv2.LINE_AA)
+                    return
+                fs -= 0.02
+            fs = 0.26
+            while len(txt) > 6 and cv2.getTextSize(txt + "...", cv2.FONT_HERSHEY_SIMPLEX, fs, 1)[0][0] > max_text_w:
+                txt = txt[:-2]
+            if cv2.getTextSize(txt, cv2.FONT_HERSHEY_SIMPLEX, fs, 1)[0][0] > max_text_w:
+                txt = txt + "..."
+            cv2.putText(frame, txt, (tx, y_pos), cv2.FONT_HERSHEY_SIMPLEX, fs, col, 1, cv2.LINE_AA)
 
         view_tr = (
             "ON PROFIL" if cam_view == "FRONT"
             else ("ARKA PROFIL" if cam_view == "REAR"
             else ("YAN PROFIL (SOL)" if cam_view == "SIDE_LEFT" else "YAN PROFIL (SAG)"))
         )
-        cv2.putText(frame, _tr_to_ascii(f"HAREKET: {result.predicted_exercise[:36]}"), (26, 46),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.62, (255, 255, 255), 2, cv2.LINE_AA)
-        cv2.putText(frame, f"TEKRAR: {current_reps} / {result.rep_count}  |  AKTIF ACI: {curr_angle:.1f} deg  |  GOVDE: {torso_angle:.1f} deg",
-                    (26, 82), cv2.FONT_HERSHEY_SIMPLEX, 0.54, (56, 189, 248), 2, cv2.LINE_AA)
-        model_hud = _tr_to_ascii(f"MODEL: {result.active_model_info}  |  KADRAJ: {view_tr}")
-        m_scale = 0.48
-        while m_scale > 0.34 and cv2.getTextSize(model_hud, cv2.FONT_HERSHEY_SIMPLEX, m_scale, 1)[0][0] > (w - 52):
-            m_scale -= 0.02
-        cv2.putText(frame, model_hud,
-                    (26, 116), cv2.FONT_HERSHEY_SIMPLEX, m_scale, (192, 132, 252), 1, cv2.LINE_AA)
-        cv2.putText(frame, f"DOGRULUK: %{result.form_score:.1f} DOGRU  /  %{100.0 - result.form_score:.1f} HATALI",
-                    (26, 144), cv2.FONT_HERSHEY_SIMPLEX, 0.52, (250, 204, 21), 2, cv2.LINE_AA)
+
+        # 5 satırı HUD kutusunun içine orantılı yerleştir
+        box_h = max(60, y2 - y1)
+        row_ys = [int(round(y1 + box_h * f)) for f in (0.20, 0.40, 0.59, 0.76, 0.93)]
+        hud_fs = float(np.clip(ui_scale * 0.62, 0.30, 0.64))
+        bold_t = 2 if ui_scale >= 0.72 else 1
+
+        if not is_valid_vid:
+            _put_fit("HAREKET: SPORCU ALGILANAMADI", row_ys[0], hud_fs * 1.04, (255, 255, 255), bold_t)
+            _put_fit(f"TEKRAR: 0  |  TESPIT ORANI: %{pose_det_ratio * 100.0:.0f} (En az %15)", row_ys[1], hud_fs * 0.90, (56, 189, 248), bold_t)
+            _put_fit(f"MODEL: {result.active_model_info}", row_ys[2], hud_fs * 0.80, (192, 132, 252), 1)
+            _put_fit("DOGRULUK: GECERSIZ VIDEO (SKOR HESAPLANMADI)", row_ys[3], hud_fs * 0.88, (250, 204, 21), bold_t)
+            _put_fit("DURUM: Dusuk Cozunurluk / Sporcu Gorunmuyor", row_ys[4], hud_fs * 0.88, color_red, bold_t)
+            return frame, False, "Sporcu Algilanamadi"
+
+        _put_fit(f"HAREKET: {result.predicted_exercise[:42]}", row_ys[0], hud_fs * 1.04, (255, 255, 255), bold_t)
+        _put_fit(f"TEKRAR: {current_reps} / {result.rep_count}  |  AKTIF ACI: {curr_angle:.1f} deg  |  GOVDE: {torso_angle:.1f} deg",
+                 row_ys[1], hud_fs * 0.90, (56, 189, 248), bold_t)
+        _put_fit(f"MODEL: {result.active_model_info}  |  KADRAJ: {view_tr}", row_ys[2], hud_fs * 0.80, (192, 132, 252), 1)
+        _put_fit(f"DOGRULUK: %{result.form_score:.1f} DOGRU  /  %{100.0 - result.form_score:.1f} HATALI",
+                 row_ys[3], hud_fs * 0.88, (250, 204, 21), bold_t)
+
+        if not has_pose_on_frame:
+            status_line = "DURUM: Sporcu Kadrajda Degil (Giris/Cikis Karesi)"
+            _put_fit(status_line, row_ys[4], hud_fs * 0.88, color_yellow, bold_t)
+            return frame, False, "Sporcu Kadrajda Degil"
 
         status_line = f"DURUM: {reason}"
-        cv2.putText(frame, _tr_to_ascii(status_line[:56]), (26, 169),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.52, arc_col, 2, cv2.LINE_AA)
+        _put_fit(status_line[:64], row_ys[4], hud_fs * 0.88, arc_col, bold_t)
 
         return frame, is_valid, reason
 

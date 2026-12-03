@@ -161,7 +161,7 @@ def _extract_single_video(task: Dict[str, Any]) -> Dict[str, Any]:
     out_path = os.path.join(cache_dir, f"{key}.npz")
     tmp_path = os.path.join(cache_dir, f"{key}.tmp.npz")
 
-    if os.path.exists(out_path):
+    if os.path.exists(out_path) and not task.get("force", False):
         return {"key": key, "status": "cached", "label_id": task["label_id"], "split": task["split"]}
 
     _WORKER_PIPELINE.subject_agent.reset()
@@ -343,6 +343,8 @@ def main() -> None:
     parser.add_argument("--pose-stride", type=int, default=2, help="Her kaç karede bir derin poz çıkarımı yapılacağı")
     parser.add_argument("--workers", type=int, default=6, help="Paralel işçi süreç sayısı")
     parser.add_argument("--max-videos", type=int, default=0, help="Test için maksimum video sayısı (0 = tümü)")
+    parser.add_argument("--reextract-folders", default="", help="Yeniden çıkarılacak virgülle ayrılmış küçük harf klasör adları")
+    parser.add_argument("--reextract-test", action="store_true", help="Tüm official_test videolarını zorla yeniden çıkar")
     args = parser.parse_args()
 
     _set_windows_keep_awake(True)
@@ -360,23 +362,29 @@ def main() -> None:
         if args.max_videos > 0:
             all_items = _select_balanced_subset(all_items, args.max_videos)
 
+        reextract_set = {x.strip().lower() for x in args.reextract_folders.split(",") if x.strip()}
         pending: List[Dict[str, Any]] = []
         already_cached = 0
+        forced_cnt = 0
         for it in all_items:
             it["cache_dir"] = args.cache_dir
+            force_it = (it["folder"] in reextract_set) or (args.reextract_test and it["split"] == "official_test")
             out_path = os.path.join(args.cache_dir, f"{it['key']}.npz")
-            if os.path.exists(out_path):
+            if os.path.exists(out_path) and not force_it:
                 already_cached += 1
             else:
+                if force_it:
+                    it["force"] = True
+                    forced_cnt += 1
                 pending.append(it)
 
         print("=" * 92)
-        print("KAS ANALİZ SİSTEMİ v6.0 — TOPLU ÖZNİTELİK ÇIKARICI (CHECKPOINT / RESUME DESTEKLİ)")
+        print("KAS ANALİZ SİSTEMİ v6.3 — TOPLU ÖZNİTELİK ÇIKARICI (CHECKPOINT / RESUME DESTEKLİ)")
         print("=" * 92)
         print(f"Veri Seti Klasörü : {args.dataset_dir}")
         print(f"Önbellek Klasörü  : {args.cache_dir}")
         print(f"Motor / Stride    : {args.engine} | pose_stride={args.pose_stride} | workers={args.workers}")
-        print(f"Toplam Video      : {len(all_items)} (Önbellekte Hazır: {already_cached} | İşlenecek: {len(pending)})")
+        print(f"Toplam Video      : {len(all_items)} (Hazır: {already_cached} | Yeniden Çıkarılacak: {forced_cnt} | İşlenecek: {len(pending)})")
         print("-" * 92)
 
         t0 = time.time()

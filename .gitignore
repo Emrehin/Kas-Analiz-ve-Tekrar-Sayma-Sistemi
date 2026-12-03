@@ -15,6 +15,7 @@ env/
 .env.*
 dataset_cache_v6/
 _smoke_test_out/
+yolo11s-pose.pt
 
 # ============================================================================
 # Büyük Ham ve İşlenmiş Video Dosyaları (GitHub 100 MB Dosya Sınırı Koruması)

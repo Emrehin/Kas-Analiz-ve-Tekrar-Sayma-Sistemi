@@ -1506,8 +1506,13 @@ class KasAnalizMasaustuProgrami:
 
         try:
             res, f_indices, ts_list, kps, angles = self.pipeline.process_video(file_path, render_output_path=None)
-            video_id = self.db.save_video_batch(res, f_indices, ts_list, kps, angles)
-            counts = self.db.get_video_record_counts(video_id)
+            is_valid_vid = bool(getattr(res, "is_valid_video", True))
+            if is_valid_vid:
+                video_id = self.db.save_video_batch(res, f_indices, ts_list, kps, angles)
+                counts = self.db.get_video_record_counts(video_id)
+            else:
+                video_id = None
+                counts = None
         except Exception as e:
             messagebox.showerror("Analiz Hatası", f"Video analiz edilirken bir hata oluştu:\n{e}")
             return
@@ -1525,7 +1530,12 @@ class KasAnalizMasaustuProgrami:
         wrong_pct = (wrong_frames / total_p) * 100.0
 
         err_parts = getattr(res, "frame_error_parts", [])
-        if err_parts and len(err_parts) == len(self.valid_mask):
+        if not is_valid_vid:
+            correct_pct = 0.0
+            wrong_pct = 100.0
+            torso_ok_pct = 0.0
+            sym_ok_pct = 0.0
+        elif err_parts and len(err_parts) == len(self.valid_mask):
             torso_ok_pct = float(np.mean([p not in ("TORSO", "BOTH") for p in err_parts]) * 100.0)
             sym_ok_pct = float(np.mean([p not in ("ARMS", "BOTH") for p in err_parts]) * 100.0)
         else:
@@ -1539,7 +1549,10 @@ class KasAnalizMasaustuProgrami:
         )
         muscle_grp = EXERCISE_MUSCLE_GROUP_MAP.get(res.predicted_exercise, "")
         grp_suffix = f" | {muscle_grp}" if muscle_grp else ""
-        self.lbl_exercise.configure(text=f"{res.predicted_exercise} [{view_badge}{grp_suffix}]", fg="#F8FAFC")
+        if not is_valid_vid:
+            self.lbl_exercise.configure(text=res.predicted_exercise, fg="#F87171")
+        else:
+            self.lbl_exercise.configure(text=f"{res.predicted_exercise} [{view_badge}{grp_suffix}]", fg="#F8FAFC")
         self.lbl_reps.configure(text=f"Toplam Tekrar: {res.rep_count}")
         self.lbl_rom.configure(text=f"ROM: {res.rom_deg:.1f}°")
         self.lbl_conf.configure(text=f"Güven: %{res.confidence * 100:.1f}")
@@ -1557,7 +1570,14 @@ class KasAnalizMasaustuProgrami:
 
         self._draw_percentage_bars(correct_pct, wrong_pct)
         self._update_warnings_box(res, correct_pct, wrong_pct, correct_frames, wrong_frames, torso_ok_pct, sym_ok_pct)
-        self._set_db_saved_confirmation(video_id, counts)
+        if is_valid_vid and video_id is not None and counts is not None:
+            self._set_db_saved_confirmation(video_id, counts)
+        else:
+            self.lbl_db_status.configure(
+                text="⚠️ Sporcu Algılanamadı — Hatalı/Düşük Kalite Video Veritabanına Kaydedilmedi",
+                bg="#7F1D1D",
+                fg="#FECACA",
+            )
 
         if self.cap is not None:
             self.cap.release()
@@ -1637,6 +1657,10 @@ class KasAnalizMasaustuProgrami:
             return
 
         frame = self.pipeline._ensure_upright(raw_frame)
+        fh, fw = frame.shape[:2]
+        if fw < 640 and fh < 480:
+            s = min(640.0 / max(1, fw), 480.0 / max(1, fh), 2.5)
+            frame = cv2.resize(frame, (max(1, int(round(fw * s))), max(1, int(round(fh * s)))), interpolation=cv2.INTER_CUBIC)
         if self.analysis_result is not None and len(self.all_keypoints) > 0:
             p_idx = min(self.current_frame_idx, len(self.all_keypoints) - 1)
             frame, is_valid, reason = self.pipeline.draw_annotated_frame(
@@ -1735,7 +1759,12 @@ class KasAnalizMasaustuProgrami:
 
         lbl_w = max(400, self.video_label.winfo_width() - 16)
         lbl_h = max(360, self.video_label.winfo_height() - 16)
-        pil_img.thumbnail((lbl_w, lbl_h), Image.Resampling.LANCZOS)
+        iw, ih = pil_img.size
+        scale = min(lbl_w / max(1, iw), lbl_h / max(1, ih), 2.5)
+        nw = max(1, int(round(iw * scale)))
+        nh = max(1, int(round(ih * scale)))
+        if nw != iw or nh != ih:
+            pil_img = pil_img.resize((nw, nh), Image.Resampling.LANCZOS)
 
         tk_img = ImageTk.PhotoImage(pil_img)
         self.video_label.configure(image=tk_img, text="")
