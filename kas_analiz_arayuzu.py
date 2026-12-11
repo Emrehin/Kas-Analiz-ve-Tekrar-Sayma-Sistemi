@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Kas Analiz ve Tekrar Sayma Sistemi - Masaüstü Görsel Analiz Programı (GUI v6.0 - Evrensel 22-Sınıf Sürümü)
+Kas Analiz ve Tekrar Sayma Sistemi - Masaüstü Görsel Analiz Programı (GUI v6.3 - Evrensel 22-Sınıf 5-Fold Sürümü)
 Hazırlayan: Emre Durak (Öğrenci No: 232511049)
 Bölüm: Bilgisayar Mühendisliği, Kırşehir Ahi Evran Üniversitesi
 
-Özellikler (v6.0):
+Özellikler (v6.3):
 - 2 Katmanlı Derin Öğrenme Mimarisi:
-  * Katman 1: YOLOv11-Pose (yolo11n-pose.pt — MS COCO 300 Epoch) + MediaPipe PoseLandmarker (33 Eklem)
-  * Katman 2: Çoklu Kaynak Veri Seti (Kaggle verified_data + 24 Salon Videosu) ile Eğitilen PyTorch Modelleri
+  * Katman 1: YOLOv11s-Pose (CUDA FP16 — MS COCO 17 Eklem) + MediaPipe PoseLandmarker (33 Eklem)
+  * Katman 2: Kalite Ayıklamalı Çoklu Kaynak Veri Seti ile Eğitilen PyTorch 5-Fold Ensemble Modelleri
     (Model A: Res1D-CNN + BiGRU + Temporal Attention, 22 Egzersiz Sınıfı + Model B: Biyomekanik Form MLP)
 - Arayüz üzerinden Model / Ajan Seçimi: Hibrit Füzyon (PyTorch + YOLOv11 + MediaPipe), Sadece YOLOv11-Pose veya Sadece MediaPipe
 - 🧠 Model Eğitimi & Epoch Raporu Penceresi: Epoch vs. Loss/Accuracy grafiği, 22x22 & 2x2 Confusion Matrix, Precision/Recall/F1 tablosu
@@ -20,6 +20,25 @@ import json
 import os
 import sys
 import threading
+
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
+
+# pythonw.exe ile penceresiz (CMD'siz) başlatıldığında stdout/stderr None olur;
+# ultralytics / print çağrılarının hata vermemesi için güvenli şekilde log dosyasına yönlendir.
+if sys.stdout is None or sys.stderr is None:
+    try:
+        _log_fh = open(os.path.join(SCRIPT_DIR, "uygulama.log"), "a", encoding="utf-8", buffering=1)
+        if sys.stdout is None:
+            sys.stdout = _log_fh
+        if sys.stderr is None:
+            sys.stderr = _log_fh
+    except OSError:
+        _devnull = open(os.devnull, "w", encoding="utf-8")
+        if sys.stdout is None:
+            sys.stdout = _devnull
+        if sys.stderr is None:
+            sys.stderr = _devnull
+
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 from typing import Any, Dict, List, Optional, Tuple
@@ -38,8 +57,6 @@ from kas_analiz_sistemi import (
     get_active_engine_Summary,
 )
 from plot_analysis_dashboard import generate_analysis_dashboard
-
-SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 
 class DatabaseBrowserWindow(tk.Toplevel):
@@ -745,7 +762,7 @@ class TrainingReportWindow(tk.Toplevel):
         self.lbl_layer2_info = tk.Label(
             l2_box,
             text=(
-                f"• Model A (ExerciseClassifierNet v6.0 — {len(EXERCISE_CLASSES)} Egzersiz Sınıfı):\n"
+                f"• Model A (ExerciseClassifierNet v6.3 — {len(EXERCISE_CLASSES)} Egzersiz Sınıfı, 5-Fold Ensemble):\n"
                 "  - Res1D-CNN + 2-Katmanlı BiGRU + Temporal Attention + İstatistik MLP.\n"
                 "  - Sızıntısız video bazlı Train / Val / Held-Out Resmi Test bölmesi.\n\n"
                 "• Model B (FormQualityClassifierNet — 60 Epoch, Batch=32, AdamW):\n"
@@ -1080,8 +1097,14 @@ class KasAnalizMasaustuProgrami:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.title(
-            f"Kas Analiz ve Tekrar Sayma Sistemi v6.0 ({len(EXERCISE_CLASSES)} Sınıf PyTorch + YOLOv11 + MediaPipe) — Emre Durak (232511049)"
+            f"Kas Analiz ve Tekrar Sayma Sistemi v6.3 ({len(EXERCISE_CLASSES)} Sınıf 5-Fold PyTorch + YOLOv11s + MediaPipe) — Emre Durak (232511049)"
         )
+        _ico_path = os.path.join(SCRIPT_DIR, "app_icon.ico")
+        if os.path.isfile(_ico_path):
+            try:
+                self.root.iconbitmap(_ico_path)
+            except Exception:
+                pass
         self.root.geometry("1360x860")
         self.root.minsize(1160, 750)
         self.root.configure(bg="#0F172A")
@@ -1122,7 +1145,7 @@ class KasAnalizMasaustuProgrami:
         )
         tk.Label(
             header,
-            text=f"🏋️‍♂️ Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v6.0 — PyTorch {ml_n_cls}-Sınıf + YOLOv11 + MediaPipe)",
+            text=f"🏋️‍♂️ Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v6.3 — PyTorch {ml_n_cls}-Sınıf 5-Fold + YOLOv11s + MediaPipe)",
             font=("Segoe UI", 11, "bold"),
             fg="#F8FAFC",
             bg="#1E293B",
@@ -1282,8 +1305,8 @@ class KasAnalizMasaustuProgrami:
         self.video_label = tk.Label(
             left_panel,
             text="Analiz etmek için yukarıdan '📂 Video Yükle ve Analiz Et' butonuna tıklayın.\n\n"
-            "🚀 v6.0 Evrensel Bitirme Projesi Güncellemesi (22 Egzersiz Sınıfı + Bölgesel Form):\n"
-            "• Ajan 1 & 2 (Katman 1 — YOLOv11-Pose + MediaPipe PoseLandmarker): Ana sporcuya kilitlenir ve 33 eklem füzyonu yapar.\n"
+            "🚀 v6.3 Evrensel Bitirme Projesi Sürümü (22 Egzersiz Sınıfı, 5-Fold Ensemble + Bölgesel Form):\n"
+            "• Ajan 1 & 2 (Katman 1 — YOLOv11s-Pose CUDA + MediaPipe PoseLandmarker): Ana sporcuya kilitlenir ve 33 eklem füzyonu yapar.\n"
             "• Ajan 3 & 5 (22 Egzersiz + Yatay/Dikey Kadraj): Res1D-CNN + BiGRU + Attention ile tüm temel kas gruplarını tanır.\n"
             "• Ajan 4 (Gelişmiş Bölgesel Form): T-Press, Bel Köprüleme, Squat, Deadlift, Plank ve Salınım hatalarını KIRMIZI işaretler.\n"
             "• 3NF SQLite + Producer-Consumer WebCam: Tüm analizler (visibility > 0.75) ve canlı kamera oturumları 3NF DB'ye kaydedilir.",
