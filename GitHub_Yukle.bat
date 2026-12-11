@@ -97,7 +97,6 @@ if errorlevel 1 (
     echo Olasi nedenler:
     echo   1. Kimlik dogrulama (GitHub girisi / Personal Access Token) tamamlanmamis olabilir.
     echo   2. Ag veya GitHub erisimi kesilmis olabilir.
-    echo Detayli cozum icin GITHUB_YUKLEME_REHBERI.md dosyasini inceleyin.
 ) else (
     echo.
     echo [BASARILI] Tum proje dosyalari basariyla %DEFAULT_REPO_URL% deposuna yuklendi!

@@ -407,14 +407,16 @@ kas_analiz_projesi/
 ├── schema_3nf.sql                         # 3NF SQLite Veritabanı Şeması (videos, frames, keypoints, angles)
 ├── antrenman_analiz.db                    # 24 Antrenman Videosunun İşlenmiş 3NF SQLite Veritabanı (19.619 Kare)
 ├── spor_algilama_zaman_serisi_analizi.png # 24 Videoluk Zaman Serisi ve Tepe Noktası Analiz Görseli
-├── yolo11n-pose.pt                        # Katman 1: Ultralytics YOLOv11n-Pose Yedek Model Ağırlığı (yolo11s-pose.pt otomatik indirilir)
+├── yolo11s-pose.pt                        # Katman 1: Ultralytics YOLOv11s-Pose Ana Model Ağırlığı (CUDA FP16)
+├── yolo11n-pose.pt                        # Katman 1: Ultralytics YOLOv11n-Pose Yedek Model Ağırlığı
 ├── pose_landmarker_full.task              # Katman 1: MediaPipe BlazePose 33 Landmark Model Dosyası
 ├── requirements.txt                       # Python Kütüphane Bağımlılıkları (torch>=2.0.0 dahil)
-├── Baslat.bat                             # Windows Tek Tık Masaüstü Programı Başlatıcı (v6.0)
+├── Kas_Analiz_Baslat.vbs                  # Windows CMD Penceresiz Masaüstü Başlatıcı (v6.3)
+├── app_icon.ico                           # Uygulama ve Masaüstü Kısayol İkonu
+├── Baslat.bat                             # Windows Tek Tık Masaüstü Programı Başlatıcı (v6.3)
 ├── Egitimi_Baslat.bat                     # Windows Tek Tık Yerel Veri Çıkarımı + PyTorch Eğitim Başlatıcısı
 ├── GitHub_Yukle.bat                       # Windows Tek Tık GitHub Yükleme Betiği
-├── GITHUB_YUKLEME_REHBERI.md              # Adım Adım GitHub Yükleme Kılavuzu
-├── .gitignore                             # Git Hariç Tutma Kuralları (venv, dataset_cache_v6/, yolo11s-pose.pt ve büyük MP4'ler hariç)
+├── .gitignore                             # Git Hariç Tutma Kuralları (venv, dataset_cache_v6/ ve büyük MP4'ler hariç)
 └── README.md                              # Bitirme Projesi Akademik ve Teknik Dokümantasyonu (v6.3)
 ```
 
@@ -422,4 +424,4 @@ kas_analiz_projesi/
 
 ## 8. GitHub'a Yükleme
 
-Bu projeyi kendi GitHub hesabınıza aktarmak için **`GitHub_Yukle.bat`** betiğini çalıştırabilir veya ayrıntılı talimatlar için [GITHUB_YUKLEME_REHBERI.md](GITHUB_YUKLEME_REHBERI.md) dosyasını inceleyebilirsiniz.
+Bu projeyi kendi GitHub hesabınıza aktarmak için **`GitHub_Yukle.bat`** betiğini çalıştırabilirsiniz.
