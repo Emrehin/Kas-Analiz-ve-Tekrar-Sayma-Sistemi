@@ -70,6 +70,7 @@ from kas_analiz_sistemi import (  # noqa: E402
 
 DEFAULT_DB_PATH = os.path.join(SCRIPT_DIR, "antrenman_analiz.db")
 DEFAULT_CACHE_DIR = os.path.join(SCRIPT_DIR, "dataset_cache_v6")
+DEFAULT_GYM_RAW_CACHE_DIR = os.path.join(DEFAULT_CACHE_DIR, "user_gym_raw")
 
 # Kendi 24 Salon Videomuzun 22 Sınıflı Haritalaması (16 Train + 8 Unseen Test)
 USER_GYM_TRAIN_VIDEOS: Dict[str, int] = {
@@ -319,6 +320,61 @@ def load_dataset_from_db(db_path: str) -> List[Dict[str, Any]]:
         })
 
     conn.close()
+    return dataset
+
+
+def load_gym_raw_cache(
+    raw_cache_dir: str = DEFAULT_GYM_RAW_CACHE_DIR,
+    db_path: str = DEFAULT_DB_PATH,
+) -> List[Dict[str, Any]]:
+    """
+    24 salon videosunun ham pose + gerçek en-boy oranı (.npz) özniteliklerini yükler.
+    Yalnızca db_path içindeki video kayıtlarıyla eşleşen dosyaları alarak veri sızıntısını önler.
+    """
+    if not os.path.isdir(raw_cache_dir):
+        return []
+
+    allowed_filenames = None
+    if db_path and os.path.isfile(db_path):
+        conn = sqlite3.connect(db_path)
+        allowed_filenames = {
+            str(r[0]) for r in conn.execute("SELECT filename FROM videos").fetchall()
+        }
+        conn.close()
+
+    dataset: List[Dict[str, Any]] = []
+    expected_base = len(BIOMECH_FEATURE_NAMES)
+    expected_form = expected_base + len(FORM_EXTRA_FEATURE_NAMES)
+
+    for fname in sorted(os.listdir(raw_cache_dir)):
+        if not fname.endswith(".npz"):
+            continue
+        fpath = os.path.join(raw_cache_dir, fname)
+        with np.load(fpath, allow_pickle=False) as d:
+            orig_name = str(d["filename"])
+            if allowed_filenames is not None and orig_name not in allowed_filenames:
+                continue
+            feats_base = np.asarray(d["feats_base"], dtype=np.float32)
+            feats_form = np.asarray(d["feats_form"], dtype=np.float32)
+            valid_mask = np.asarray(d["valid_mask"], dtype=np.int64)
+            if feats_base.ndim != 2 or feats_base.shape[1] != expected_base:
+                continue
+            if feats_form.ndim != 2 or feats_form.shape[1] != expected_form:
+                continue
+            dataset.append({
+                "video_id": int(d["video_id"]),
+                "filename": orig_name,
+                "fps": float(d["fps"]),
+                "aspect_hw": float(d["aspect_hw"]) if "aspect_hw" in d else 1.7778,
+                "predicted_exercise": str(d["predicted_exercise"]),
+                "label_id": int(d["label_id"]),
+                "primary_joint": str(d["primary_joint"]),
+                "n_frames": int(d["n_frames"]),
+                "feats_base": feats_base,
+                "feats_form": feats_form,
+                "valid_mask": valid_mask,
+                "domain": "user_gym",
+            })
     return dataset
 
 
@@ -1240,12 +1296,12 @@ def plot_epoch_curves(
 
     n_folds_a = int(ex_res.get("n_folds", 1))
     fig.suptitle(
-        f"Katman 2 PyTorch v6.1 Eğitim ve Doğrulama Eğrileri ({total_videos:,} Video / {total_frames:,} Kare)\n"
+        f"Katman 2 PyTorch v6.3 Eğitim ve Doğrulama Eğrileri ({total_videos:,} Video / {total_frames:,} Kare)\n"
         f"Model A: {n_cls} Egzersiz Sınıfı ({n_folds_a}-Fold Ensemble, {n_ep_a} Epoch)   |   Model B: Biyomekanik Form Analizi ({n_ep_b} Epoch)",
         fontsize=12.5, fontweight="bold", color="#0F172A", y=0.985
     )
     fig.tight_layout(rect=[0, 0, 1, 0.935])
-    fig.savefig(output_path, dpi=150)
+    fig.savefig(output_path, dpi=600)
     return os.path.abspath(output_path)
 
 
@@ -1342,11 +1398,11 @@ def plot_confusion_matrices(
     )
 
     fig.suptitle(
-        "Katman 2 PyTorch v6.1 Modelleri — Test Karmaşıklık Matrisleri (Confusion Matrix) ve Sınıflandırma Başarımı",
+        "Katman 2 PyTorch v6.3 Modelleri — Test Karmaşıklık Matrisleri (Confusion Matrix) ve Sınıflandırma Başarımı",
         fontsize=13.5, fontweight="bold", color="#0F172A", y=0.98
     )
     fig.tight_layout(rect=[0.01, 0.09, 0.99, 0.94])
-    fig.savefig(output_path, dpi=160 if many_cls else 150)
+    fig.savefig(output_path, dpi=600)
     return os.path.abspath(output_path)
 
 
@@ -1359,17 +1415,26 @@ def train_and_evaluate_models(
     n_folds: int = 3,
     progress_cb: Optional[Callable[[str], None]] = None,
     use_quality_manifest: bool = True,
+    gym_raw_cache_dir: Optional[str] = DEFAULT_GYM_RAW_CACHE_DIR,
+    use_db_features: bool = False,
 ) -> Dict[str, Any]:
     """
-    Tüm v6.0 eğitim, değerlendirme, model kaydetme (.pt), JSON metrik kaydı (.json)
-    ve akademik grafik (PNG) üretimini uçtan uca yürütür.
+    Tüm v6.3 eğitim, değerlendirme, model kaydetme (.pt), JSON metrik kaydı (.json)
+    ve 600 DPI akademik grafik (PNG) üretimini uçtan uca yürütür.
     """
     t0 = time.time()
     os.makedirs(output_dir, exist_ok=True)
     if progress_cb:
         progress_cb(f"Veritabanı yükleniyor: {db_path}")
 
-    db_dataset = load_dataset_from_db(db_path)
+    db_dataset: List[Dict[str, Any]] = []
+    db_feature_source = "sqlite_db (vis>0.75 + sabit 1.7778)"
+    if not use_db_features and gym_raw_cache_dir and os.path.isdir(gym_raw_cache_dir):
+        db_dataset = load_gym_raw_cache(gym_raw_cache_dir, db_path=db_path)
+        if db_dataset:
+            db_feature_source = f"user_gym_raw ({os.path.basename(gym_raw_cache_dir)}: ham pose + gercek aspect_hw)"
+    if not db_dataset:
+        db_dataset = load_dataset_from_db(db_path)
     cached_dataset = load_cached_v6_dataset(cache_dir, use_quality_manifest=use_quality_manifest)
 
     db_frames = sum(d["n_frames"] for d in db_dataset)
@@ -1435,6 +1500,7 @@ def train_and_evaluate_models(
             "total_frames": total_frames,
             "cached_videos": len(cached_dataset),
             "db_videos": len(db_dataset),
+            "db_feature_source": db_feature_source,
             "good_form_frames": total_good_frames,
             "bad_form_frames": total_bad_frames,
             "feature_dim": base_dim,
@@ -1510,7 +1576,7 @@ def train_and_evaluate_models(
         json.dump(metrics_payload, f, ensure_ascii=False, indent=2)
 
     checkpoint = {
-        "version": "v6.1",
+        "version": "v6.3",
         "trained_at": trained_at,
         "class_names": EXERCISE_CLASSES,
         "class_short_names": EXERCISE_SHORT_NAMES,
@@ -1587,9 +1653,11 @@ def _set_windows_keep_awake(enable: bool) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Katman 2 PyTorch v6.1 Eğitim ve Değerlendirme")
+    parser = argparse.ArgumentParser(description="Katman 2 PyTorch v6.3 Eğitim ve Değerlendirme")
     parser.add_argument("--db-path", default=DEFAULT_DB_PATH, help="3NF SQLite veritabanı yolu")
     parser.add_argument("--cache-dir", default=DEFAULT_CACHE_DIR, help="Öznitelik önbellek klasörü")
+    parser.add_argument("--gym-raw-cache-dir", default=DEFAULT_GYM_RAW_CACHE_DIR, help="Salon videoları ham pose önbellek klasörü")
+    parser.add_argument("--use-db-features", action="store_true", help="Eski DB filtreli (vis>0.75, 1.7778) yüklemeyi zorla")
     parser.add_argument("--output-dir", default=SCRIPT_DIR, help="Çıktı klasörü (.pt, .json, .png)")
     parser.add_argument("--epochs-a", type=int, default=65, help="Model A fold başına epoch sayısı")
     parser.add_argument("--epochs-b", type=int, default=60, help="Model B epoch sayısı")
@@ -1599,13 +1667,21 @@ def main() -> None:
     args = parser.parse_args()
 
     print("=" * 95)
-    print(f"KATMAN 2 — PYTORCH v6.1 ({args.folds}-FOLD ENSEMBLE) EĞİTİM VE DEĞERLENDİRME MODÜLÜ (22 SINIF)")
+    print(f"KATMAN 2 — PYTORCH v6.3 ({args.folds}-FOLD ENSEMBLE) EĞİTİM VE DEĞERLENDİRME MODÜLÜ (22 SINIF)")
     print("=" * 95)
 
     if args.dry_run:
-        db_ds = load_dataset_from_db(args.db_path)
+        db_src = "sqlite_db"
+        db_ds = [] if args.use_db_features else load_gym_raw_cache(args.gym_raw_cache_dir, db_path=args.db_path)
+        if db_ds:
+            db_src = f"user_gym_raw ({args.gym_raw_cache_dir})"
+        else:
+            db_ds = load_dataset_from_db(args.db_path)
         cache_ds = load_cached_v6_dataset(args.cache_dir, use_quality_manifest=not args.no_quality_filter)
-        print(f"[DRY-RUN] DB videoları: {len(db_ds)} | Önbellek videoları: {len(cache_ds)} (kalite filtresi={'KAPALI' if args.no_quality_filter else 'AÇIK'})")
+        print(
+            f"[DRY-RUN] Salon videoları: {len(db_ds)} [{db_src}] | Önbellek videoları: {len(cache_ds)} "
+            f"(kalite filtresi={'KAPALI' if args.no_quality_filter else 'AÇIK'})"
+        )
         return
 
     _set_windows_keep_awake(True)
@@ -1619,6 +1695,8 @@ def main() -> None:
             n_folds=args.folds,
             progress_cb=lambda msg: print(msg, flush=True),
             use_quality_manifest=not args.no_quality_filter,
+            gym_raw_cache_dir=args.gym_raw_cache_dir,
+            use_db_features=args.use_db_features,
         )
     finally:
         _set_windows_keep_awake(False)
@@ -1627,7 +1705,7 @@ def main() -> None:
     wm = ma["window_metrics"]
     fm = mb["metrics"]
     print("\n" + "-" * 95)
-    print(f"MODEL A (ExerciseClassifierNet v6.1 {ma['n_folds']}-Fold Ensemble — En İyi Fold {ma['best_fold']} @ Ep {ma['best_epoch']}/{args.epochs_a}):")
+    print(f"MODEL A (ExerciseClassifierNet v6.3 {ma['n_folds']}-Fold Ensemble — En İyi Fold {ma['best_fold']} @ Ep {ma['best_epoch']}/{args.epochs_a}):")
     print(f"  OOF Val Macro F1      : %{ma['val_metrics']['macro_f1']*100:.2f} | OOF Val Acc: %{ma['val_metrics']['accuracy']*100:.2f}")
     print(f"  Test Pencere Accuracy : %{wm['accuracy']*100:.2f} ({wm['correct_samples']}/{wm['total_samples']})")
     print(f"  Test Macro Precision  : %{wm['macro_precision']*100:.2f}")

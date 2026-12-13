@@ -1,0 +1,23 @@
+﻿class_id,short_name,class_name,support,precision_pct,recall_pct,f1_score_pct
+0,Bicep Curl,Bicep Curl,118,54.49,82.2,65.54
+1,Bench Press,Bench Press,121,34.45,59.5,43.64
+2,Chest Fly,Chest Fly,257,89.79,82.1,85.77
+3,Deadlift,Deadlift,228,43.63,49.56,46.41
+4,Decline Bench,Decline Bench,205,43.93,37.07,40.21
+5,Hammer Curl,Hammer Curl,206,62.9,75.73,68.72
+6,Hip Thrust,Hip Thrust,169,83.05,86.98,84.97
+7,Incline Press,Incline Press,308,67.99,61.36,64.51
+8,Lat Pulldown,Lat Pulldown,121,55.63,73.55,63.35
+9,Lateral Raise,Lateral Raise,67,91.78,100.0,95.71
+10,Leg Extension,Leg Extension,93,92.08,100.0,95.88
+11,Leg Raises,Leg Raises,173,68.35,62.43,65.26
+12,Plank,Plank,81,89.01,100.0,94.19
+13,Pull-Up,Pull-Up,159,59.9,76.1,67.04
+14,Push-Up,Push-Up,207,85.71,55.07,67.06
+15,Romanian DL,Romanian DL,129,22.03,30.23,25.49
+16,Russian Twist,Russian Twist,68,88.31,100.0,93.79
+17,Shoulder Press,Shoulder Press,196,35.71,2.55,4.76
+18,Squat,Squat,143,86.79,96.5,91.39
+19,T-Bar / Row,T-Bar / Row,206,81.88,59.22,68.73
+20,Tricep Pushdown,Tricep Pushdown,91,85.85,100.0,92.39
+21,Tricep Dips,Tricep Dips,197,94.09,88.83,91.38
