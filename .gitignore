@@ -16,6 +16,7 @@ env/
 dataset_cache_v6/
 _smoke_test_out/
 _local_backups/
+experiments/asama2/verify_matches/
 
 # ============================================================================
 # Büyük Ham ve İşlenmiş Video Dosyaları (GitHub 100 MB Dosya Sınırı Koruması)

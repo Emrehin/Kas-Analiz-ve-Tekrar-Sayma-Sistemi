@@ -1,0 +1,62 @@
+﻿test_class,test_filename,test_duration_sec,best_train_clip,best_train_origin,best_train_class,train_min_hamming,train_med_hamming,train_frames_le10,best_raw_video,best_raw_origin,best_raw_class,raw_min_hamming,raw_med_hamming,raw_frames_le10,overlap_detected
+barbell biceps curl,barbell biceps curl_1.mp4,26.5,28f48f95-a776-44e5-bd33-9bda6f48d915.mp4,crawl_10s,barbell biceps curl,0,12.0,2,barbell biceps curl_0.mp4,raw_crawl,barbell biceps curl,0,4.0,4,True
+barbell biceps curl,video1.mp4,14.65,5c92ba4b-66cd-42a5-aa03-8782fd53bf10.mp4,btc_10s,tricep dips,16,20.0,0,leg extension_6.mp4,raw_btc,leg extension,16,20.0,0,False
+bench press,bench press_1.mp4,13.88,1435d624-3c00-4421-9bec-5f9ce2fd6b79.mp4,crawl_10s,bench press,16,22.0,0,plank_0.mp4,raw_btc,plank,16,20.0,0,False
+bench press,bench press_2.mp4,15.04,221e53e2-4194-49a3-b32b-a9a102638097.mp4,btc_10s,plank,16,18.0,0,incline bench press_2.mp4,raw_crawl,incline bench press,14,16.0,0,False
+bench press,video2.mp4,15.68,f20150e2-f6e1-41e9-ab13-9d1e42599bba.mp4,crawl_10s,barbell biceps curl,18,20.0,0,hammer curl_4.mp4,raw_btc,hammer curl,16,16.0,0,False
+chest fly machine,chest fly machine_1.mp4,15.12,cdf7ad66-fba9-4a19-b7e7-0aaf6bf7de51.mp4,btc_10s,chest fly machine,0,0.0,5,chest fly machine_14.mp4,raw_btc,chest fly machine,0,0.0,5,True
+chest fly machine,chest fly machine_2.mp4,44.56,5a6e34c5-9c3c-4dcf-8d6d-72108248a99d.mp4,crawl_10s,deadlift,16,24.0,0,shoulder press_9.mp4,raw_crawl,shoulder press,16,20.0,0,False
+chest fly machine,chest fly machine_3.mp4,10.63,89ca409a-709c-4a93-af2b-2c5adb9a9127.mp4,btc_10s,chest fly machine,16,20.0,0,chest fly machine_18.mp4,raw_crawl,chest fly machine,0,2.0,4,True
+chest fly machine,video3.mp4,16.24,2a2f46f4-5466-43bb-bfc1-fcdf1013ed31.mp4,btc_10s,lat pulldown,16,18.0,0,3.mp4,raw_crawl,hip thrust,14,18.0,0,False
+deadlift,deadlift_1.mp4,56.1,a507ebd1-7236-43dc-88d2-8c8f2bacafba.mp4,crawl_10s,chest fly machine,14,18.0,0,barbell biceps curl_2.mp4,raw_crawl,barbell biceps curl,16,20.0,0,False
+deadlift,video4.mp4,17.84,efa22820-5815-44f2-930e-cbbfac44616d.mp4,crawl_10s,barbell biceps curl,14,18.0,0,barbell biceps curl_11.mp4,raw_crawl,barbell biceps curl,14,18.0,0,False
+decline bench press,declince bench press_1.mp4,12.58,5d47a1fe-a753-4ec5-8d39-b3ddc99d0521.mp4,crawl_10s,incline bench press,16,18.0,0,incline bench press_3.mp4,raw_crawl,incline bench press,14,18.0,0,False
+decline bench press,decline bench press_2.mp4,13.63,a9421377-8ba5-45bc-a933-c45ebef93359.mp4,crawl_10s,barbell biceps curl,16,20.0,0,plank_7.mp4,raw_crawl,plank,18,18.0,0,False
+decline bench press,video5.mp4,43.68,bdb84cfa-c1c2-413e-9e8b-68e93d575370.mp4,btc_10s,lateral raise,14,16.0,0,chest fly machine_0.mp4,raw_crawl,chest fly machine,14,16.0,0,False
+hammer curl,hammer curl_1.mp4,12.27,1aedc023-1054-4518-bf76-6f87c12e9ca5.mp4,btc_10s,barbell biceps curl,16,20.0,0,bench press_14.mp4,raw_crawl,bench press,16,18.0,0,False
+hammer curl,hammer curl_2.mp4,15.73,a9bfb658-28b1-4388-b5a9-d93e89ed4db1.mp4,btc_10s,hammer curl,18,18.0,0,shoulder press_1.mp4,raw_crawl,shoulder press,16,16.0,0,False
+hammer curl,video6.mp4,17.96,311945cf-d015-420b-a96d-d93cb8e5ff84.mp4,btc_10s,plank,14,16.0,0,plank_6.mp4,raw_btc,plank,14,16.0,0,False
+hip thrust,hip thrush_1.mp4,8.03,7c13f533-cfab-4322-bb6f-e74a9ac81049.mp4,btc_10s,pull up,16,20.0,0,pull Up_25.mp4,raw_btc,pull up,16,20.0,0,False
+hip thrust,hip thrust_1.mp4,14.27,df1ad8f4-71ce-4518-bb7f-4e0d8debf67b.mp4,btc_10s,chest fly machine,16,18.0,0,barbell biceps curl_6.mp4,raw_crawl,barbell biceps curl,16,18.0,0,False
+hip thrust,video7.mp4,37.17,7f9044f9-a214-4fb9-a93f-bdaa44323e17.mp4,btc_10s,barbell biceps curl,14,18.0,0,deadlift_4.mp4,raw_btc,deadlift,14,16.0,0,False
+incline bench press,incline bench press_1.mp4,11.5,5e507b14-eaeb-4b1a-9ff0-3de5883d0d22.mp4,crawl_10s,push-up,14,16.0,0,push-up_3.mp4,raw_crawl,push-up,14,16.0,0,False
+incline bench press,incline bench press_2.mp4,43.84,f5644403-f2b8-4594-b2c6-6649815f9de2.mp4,crawl_10s,push-up,18,18.0,0,barbell biceps curl_0.mp4,raw_crawl,barbell biceps curl,16,18.0,0,False
+incline bench press,video8.mp4,12.4,ffdd6fb8-e599-4d18-8542-8c5e53c93df6.mp4,crawl_10s,hip thrust,18,20.0,0,barbell biceps curl_6.mp4,raw_crawl,barbell biceps curl,16,20.0,0,False
+lat pulldown,lat pulldown_1.mp4,15.73,bbdad79d-a2a9-4833-851b-ea78e5dbc6d9.mp4,crawl_10s,lat pulldown,18,22.0,0,tricep dips_13.mp4,raw_btc,tricep dips,16,22.0,0,False
+lat pulldown,lat pulldown_2.mp4,4.07,0cfd5f11-514a-415f-a942-83ca23995b1f.mp4,btc_10s,leg extension,16,20.0,0,chest fly machine_2.mp4,raw_crawl,chest fly machine,16,18.0,0,False
+lat pulldown,video9.mp4,10.74,7e778a9d-f135-4627-b589-012202ce3f10.mp4,btc_10s,incline bench press,16,18.0,0,incline bench press_22.mp4,raw_btc,incline bench press,18,18.0,0,False
+lateral raise,lateral raise_1.mp4,15.0,ce032a31-2b15-47ff-b964-575a56e22775.mp4,btc_10s,incline bench press,18,20.0,0,plank_0.mp4,raw_btc,plank,18,20.0,0,False
+lateral raise,video10.mp4,10.75,2a1c8e04-4926-4eda-bbfc-8ab72c400de5.mp4,btc_10s,t bar row,18,18.0,0,barbell biceps curl_10.mp4,raw_crawl,barbell biceps curl,18,18.0,0,False
+leg extension,leg extension_1.mp4,13.48,531c0d9f-a309-4928-94ed-b2d906851877.mp4,btc_10s,leg extension,0,0.0,5,leg extension_7.mp4,raw_btc,leg extension,0,0.0,5,True
+leg extension,leg extension_2.mp4,12.17,95e925a9-b3f8-4cf9-a6f4-5ed4cade733f.mp4,crawl_10s,leg extension,0,0.0,5,leg extension_8.mp4,raw_crawl,leg extension,0,2.0,5,True
+leg extension,video11.mp4,10.75,5d761824-9e31-4766-9f56-9c0d7de7d508.mp4,btc_10s,leg extension,0,0.0,5,leg extension_8.mp4,raw_btc,leg extension,2,2.0,5,True
+leg raises,leg raises_1.mp4,36.0,982eab85-8283-4d9d-935a-52d8a62b52c0.mp4,crawl_10s,lateral raise,16,20.0,0,1.mp4,raw_crawl,lateral raise,16,18.0,0,False
+leg raises,leg raises_2.mp4,10.0,d4fbe1a4-1abe-4c20-a9ad-6d6baf883ad0.mp4,btc_10s,chest fly machine,16,18.0,0,chest fly machine_20.mp4,raw_btc,chest fly machine,16,18.0,0,False
+leg raises,video12.mp4,14.28,f5704177-906d-455b-9ab7-70a2b35c2e0b.mp4,crawl_10s,barbell biceps curl,14,18.0,0,barbell biceps curl_16.mp4,raw_crawl,barbell biceps curl,14,18.0,0,False
+plank,plank_1.mp4,9.77,5fd97d46-89b6-4037-a903-01f5d413115e.mp4,crawl_10s,romanian deadlift,16,18.0,0,romanian deadlift_10.mp4,raw_crawl,romanian deadlift,16,18.0,0,False
+plank,video13.mp4,20.28,eafa2ca3-6d43-4f00-98d3-08368bebc2b4.mp4,btc_10s,plank,14,18.0,0,plank_6.mp4,raw_btc,plank,16,18.0,0,False
+pull up,pull up_1.mp4,6.7,6b8607c6-6253-449d-8f22-a3f61f00fbe2.mp4,btc_10s,t bar row,16,20.0,0,t bar row_17.mp4,raw_btc,t bar row,16,20.0,0,False
+pull up,pull up_2.mp4,29.03,2a5ec829-4120-4658-a29d-ee2d223b735b.mp4,btc_10s,hammer curl,18,22.0,0,2.mp4,raw_crawl,pull up,0,12.0,2,True
+pull up,video14.mp4,20.44,ed9197fd-a379-4ab0-851f-58cc16018309.mp4,btc_10s,barbell biceps curl,16,22.0,0,d7.mp4,raw_crawl,decline bench press,16,20.0,0,False
+push-up,push-up_1.mp4,44.0,24326b50-3eab-47ea-aeef-a0ccdb877f38.mp4,crawl_10s,t bar row,16,22.0,0,3.mp4,raw_crawl,romanian deadlift,14,18.0,0,False
+push-up,video15.mp4,23.96,c9af6ba8-d7bc-4a0b-9049-31c38ceeec45.mp4,btc_10s,barbell biceps curl,16,18.0,0,barbell biceps curl_39.mp4,raw_btc,barbell biceps curl,14,18.0,0,False
+romanian deadlift,romanian deadlift_1.mp4,10.4,48cca096-6736-4545-a6b0-59b9f44ef3f0.mp4,btc_10s,barbell biceps curl,18,18.0,0,deadlift_6.mp4,raw_crawl,deadlift,14,20.0,0,False
+romanian deadlift,romanian deadlift_2.mp4,19.23,221dfead-cbf5-4294-add2-b6c7c079ccd8.mp4,btc_10s,hammer curl,14,24.0,0,leg raises_7.mp4,raw_crawl,leg raises,14,24.0,0,False
+romanian deadlift,video16.mp4,17.52,f9d9d0bb-7286-4074-8d3c-e73d4072ad79.mp4,crawl_10s,barbell biceps curl,18,20.0,0,3.mp4,raw_crawl,romanian deadlift,16,18.0,0,False
+russian twist,russian twist_1.mp4,9.47,c65f939e-a520-478c-8130-1cf66f459598.mp4,btc_10s,deadlift,16,20.0,0,incline bench press_24.mp4,raw_btc,incline bench press,16,18.0,0,False
+russian twist,russian twist_2.mp4,7.03,d0f79eaa-b477-4ba0-b61f-2903549670fe.mp4,crawl_10s,russian twist,12,16.0,0,2.mp4,raw_crawl,russian twist,12,16.0,0,False
+russian twist,video17t.mp4,12.36,3d7cfe0f-0799-4736-82ce-a4d4068e7c32.mp4,btc_10s,hammer curl,16,16.0,0,hammer curl_13.mp4,raw_btc,hammer curl,16,18.0,0,False
+shoulder press,shoulder press_1.mp4,21.97,70fdaf03-739a-42f7-96d3-ad82815a1f85.mp4,crawl_10s,romanian deadlift,14,20.0,0,push-up_3.mp4,raw_crawl,push-up,16,20.0,0,False
+shoulder press,shoulder press_2.mp4,12.7,8e84663f-54ac-4567-8908-cf8920bef95f.mp4,btc_10s,shoulder press,16,24.0,0,2.mp4,raw_crawl,hammer curl,18,20.0,0,False
+shoulder press,video18.mp4,24.62,6933f339-2ee5-4e59-9031-8bfee0f6e900.mp4,crawl_10s,barbell biceps curl,18,20.0,0,plank_8.mp4,raw_crawl,plank,18,18.0,0,False
+squat,squat_1.mp4,8.13,152cec7f-2e2f-484c-bdc2-a58e03e381ea.mp4,crawl_10s,squat,16,18.0,0,lateral raise_4.mp4,raw_crawl,lateral raise,14,16.0,0,False
+squat,squat_2.mp4,24.0,b60d1814-e701-4619-924c-e63114e2bd27.mp4,btc_10s,romanian deadlift,14,22.0,0,romanian deadlift_12.mp4,raw_btc,romanian deadlift,14,22.0,0,False
+squat,video19.mp4,18.97,fecbdbfa-a237-47d9-b758-e0bf196d098a.mp4,crawl_10s,squat,14,18.0,0,3.mp4,raw_crawl,hip thrust,14,16.0,0,False
+t bar row,t bar row_2.mp4,6.64,ae9cacae-6357-46be-bc13-937d3196d887.mp4,btc_10s,plank,16,20.0,0,3.mp4,raw_crawl,plank,16,20.0,0,False
+t bar row,t bat row_1.mp4,7.47,4b968f15-1346-4a47-9fb6-f68f3fa7ead7.mp4,crawl_10s,chest fly machine,16,24.0,0,squat_4.mp4,raw_crawl,squat,16,20.0,0,False
+t bar row,video20.mp4,46.83,7e5f2331-643e-497e-9aa2-8cfadbbe6bca.mp4,btc_10s,plank,16,20.0,0,bench press_2.mp4,raw_crawl,bench press,16,18.0,0,False
+tricep pushdown,tricep pushdown_1.mp4,14.17,0a059776-6c8a-45a8-b0b9-336034972cd3.mp4,crawl_10s,tricep pushdown,16,18.0,0,tricep pushdown_8.mp4,raw_crawl,tricep pushdown,16,16.0,0,False
+tricep pushdown,video22.mp4,12.29,90a15296-2c12-40b4-a65f-ef7f6f63dea0.mp4,crawl_10s,tricep pushdown,0,0.0,5,tricep pushdown_2.mp4,raw_crawl,tricep pushdown,2,2.0,5,True
+tricep dips,tricep dips_1.mp4,20.64,555708c7-b1db-4833-9245-697346b0e26d.mp4,btc_10s,bench press,18,20.0,0,squat_0.mp4,raw_crawl,squat,14,20.0,0,False
+tricep dips,tricep dips_2.mp4,32.33,f5704177-906d-455b-9ab7-70a2b35c2e0b.mp4,crawl_10s,barbell biceps curl,16,22.0,0,lateral raise_23.mp4,raw_btc,lateral raise,14,20.0,0,False
+tricep dips,video21.mp4,14.88,0a059776-6c8a-45a8-b0b9-336034972cd3.mp4,crawl_10s,tricep pushdown,18,18.0,0,tricep pushdown_8.mp4,raw_crawl,tricep pushdown,14,18.0,0,False

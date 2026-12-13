@@ -1,0 +1,23 @@
+﻿class_id,class_folder,raw_btc_count,raw_crawl_count,total_clips,matched_raw,clustered_unmatched,singleton_unmatched,unique_groups
+0,barbell biceps curl,62,20,111,109,0,2,71
+1,bench press,61,19,94,92,0,2,69
+2,chest fly machine,28,20,76,75,0,1,40
+3,deadlift,32,19,69,68,0,1,40
+4,decline bench press,12,16,81,81,0,0,27
+5,hammer curl,19,21,73,73,0,0,38
+6,hip thrust,18,14,56,56,0,0,27
+7,incline bench press,33,14,72,69,0,3,39
+8,lat pulldown,51,14,67,64,2,1,48
+9,lateral raise,37,9,55,54,0,1,39
+10,leg extension,25,14,58,58,0,0,33
+11,leg raises,21,18,65,63,0,2,36
+12,plank,7,18,151,151,0,0,22
+13,pull up,26,14,61,54,0,7,38
+14,push-up,56,10,83,78,0,5,53
+15,romanian deadlift,14,15,55,55,0,0,25
+16,russian twist,13,17,52,52,0,0,25
+17,shoulder press,17,10,37,36,0,1,28
+18,squat,29,12,87,86,0,1,33
+19,t bar row,21,22,62,60,0,2,42
+21,tricep dips,20,6,40,40,0,0,25
+20,tricep pushdown,50,12,66,66,0,0,56
