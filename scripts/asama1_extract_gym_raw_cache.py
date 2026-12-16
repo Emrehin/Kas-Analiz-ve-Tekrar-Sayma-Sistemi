@@ -65,7 +65,7 @@ def _load_db_valid_masks(db_path: str) -> Dict[int, np.ndarray]:
     return masks
 
 
-def extract_and_diff(db_path: str, downloads_dir: str, raw_cache_dir: str, out_diff_csv: str) -> None:
+def extract_and_diff(db_path: str, downloads_dir: str, raw_cache_dir: str, out_diff_csv: str, engine_mode: str = "HYBRID") -> None:
     os.makedirs(raw_cache_dir, exist_ok=True)
     os.makedirs(os.path.dirname(out_diff_csv), exist_ok=True)
 
@@ -74,8 +74,8 @@ def extract_and_diff(db_path: str, downloads_dir: str, raw_cache_dir: str, out_d
     old_by_vid = {int(it["video_id"]): it for it in old_items}
     valid_masks = _load_db_valid_masks(db_path)
 
-    print("[2/3] 24 salon videosu icin ham keypoint + gercek aspect_hw ile yeniden cikarim basliyor...")
-    pipeline = PoseAndKinematicPipeline(visibility_threshold=0.75, frame_skip=1, engine_mode="HYBRID")
+    print(f"[2/3] 24 salon videosu icin ham keypoint ({engine_mode}) + gercek aspect_hw ile yeniden cikarim basliyor...")
+    pipeline = PoseAndKinematicPipeline(visibility_threshold=0.75, frame_skip=1, engine_mode=engine_mode)
 
     old_blocks: List[np.ndarray] = []
     new_blocks: List[np.ndarray] = []
@@ -225,8 +225,9 @@ def main() -> None:
         "--out-diff-csv",
         default=os.path.join(REPO_ROOT, "experiments", "asama1", "feature_diff.csv"),
     )
+    parser.add_argument("--engine", default="HYBRID", choices=["HYBRID", "YOLO", "MEDIAPIPE"], help="Poz çıkarım motoru")
     args = parser.parse_args()
-    extract_and_diff(args.db_path, args.downloads_dir, args.raw_cache_dir, args.out_diff_csv)
+    extract_and_diff(args.db_path, args.downloads_dir, args.raw_cache_dir, args.out_diff_csv, engine_mode=args.engine)
 
 
 if __name__ == "__main__":

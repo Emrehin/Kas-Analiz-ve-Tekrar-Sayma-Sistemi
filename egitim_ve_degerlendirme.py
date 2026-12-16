@@ -23,6 +23,7 @@ Bu modül:
 """
 
 import argparse
+import csv
 import json
 import os
 import random
@@ -71,6 +72,7 @@ from kas_analiz_sistemi import (  # noqa: E402
 DEFAULT_DB_PATH = os.path.join(SCRIPT_DIR, "antrenman_analiz.db")
 DEFAULT_CACHE_DIR = os.path.join(SCRIPT_DIR, "dataset_cache_v6")
 DEFAULT_GYM_RAW_CACHE_DIR = os.path.join(DEFAULT_CACHE_DIR, "user_gym_raw")
+DEFAULT_CLIP_SOURCE_CSV = os.path.join(SCRIPT_DIR, "experiments", "asama2", "clip_to_source.csv")
 
 # Kendi 24 Salon Videomuzun 22 Sınıflı Haritalaması (16 Train + 8 Unseen Test)
 USER_GYM_TRAIN_VIDEOS: Dict[str, int] = {
@@ -580,6 +582,132 @@ def _summarize_video_predictions(
     )
 
 
+def load_clip_group_map(csv_path: str = DEFAULT_CLIP_SOURCE_CSV) -> Dict[str, str]:
+    """experiments/asama2/clip_to_source.csv dosyasından cache_key -> source group_id haritasını yükler."""
+    mapping: Dict[str, str] = {}
+    if not csv_path or not os.path.isfile(csv_path):
+        return mapping
+    with open(csv_path, "r", encoding="utf-8-sig", newline="") as f:
+        for row in csv.DictReader(f):
+            ck = str(row.get("cache_key", "")).strip()
+            gid = str(row.get("group_id", "")).strip()
+            if ck and gid:
+                mapping[ck] = gid
+    return mapping
+
+
+def build_cv_folds(
+    cached_dataset: Optional[List[Dict[str, Any]]],
+    db_dataset: List[Dict[str, Any]],
+    n_folds: int = 5,
+    split_mode: str = "clip",
+    group_map: Optional[Dict[str, str]] = None,
+    seed: int = 42,
+    include_gym_train: bool = True,
+) -> Tuple[List[Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]], List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    Model A için klip-düzeyi ('clip') veya kaynak-video gruplu StratifiedGroupKFold ('grouped')
+    katlarını ve bağımsız dış test kümesini deterministik olarak üretir.
+    """
+    test_items: List[Dict[str, Any]] = []
+    user_train_items: List[Dict[str, Any]] = []
+    pool_items: List[Dict[str, Any]] = []
+
+    if cached_dataset:
+        for it in cached_dataset:
+            if it["split"] == "official_test":
+                test_items.append({**it, "weight_mult": 1.0})
+            else:
+                gid = group_map.get(it["cache_key"], it["cache_key"]) if group_map else it["cache_key"]
+                pool_items.append({**it, "group_id": gid})
+
+    for item in db_dataset:
+        fn = item["filename"]
+        if fn in USER_GYM_TEST_VIDEOS:
+            test_items.append({
+                **item,
+                "label_id": USER_GYM_TEST_VIDEOS[fn],
+                "domain": "user_gym_test",
+                "weight_mult": 1.0,
+            })
+        elif include_gym_train:
+            lbl = USER_GYM_TRAIN_VIDEOS.get(fn)
+            if lbl is not None:
+                user_train_items.append({
+                    **item,
+                    "label_id": int(lbl),
+                    "domain": "user_gym_train",
+                    "weight_mult": 1.35,
+                })
+
+    eff_folds = max(1, min(int(n_folds), 5))
+    folds_data: List[Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]] = []
+
+    if eff_folds == 1:
+        rng = random.Random(seed)
+        if split_mode == "grouped" and group_map:
+            from sklearn.model_selection import StratifiedGroupKFold
+            sgkf = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=seed)
+            y_pool = [int(it["label_id"]) for it in pool_items]
+            g_pool = [str(it["group_id"]) for it in pool_items]
+            tr_idx, va_idx = next(sgkf.split(pool_items, y_pool, groups=g_pool))
+            tr_f = list(user_train_items) + [{**pool_items[i], "weight_mult": 1.0} for i in tr_idx]
+            va_f = [{**pool_items[i], "weight_mult": 1.0} for i in va_idx]
+            folds_data.append((tr_f, va_f))
+        else:
+            by_cls: Dict[int, List[Dict[str, Any]]] = {}
+            for it in pool_items:
+                by_cls.setdefault(it["label_id"], []).append(it)
+            tr_f = list(user_train_items)
+            va_f = []
+            for cls_id in sorted(by_cls.keys()):
+                bucket = sorted(by_cls[cls_id], key=lambda x: x["filename"])
+                rng.shuffle(bucket)
+                n_val = max(1, int(round(len(bucket) * 0.15))) if len(bucket) >= 3 else 0
+                va_f.extend({**it, "weight_mult": 1.0} for it in bucket[:n_val])
+                tr_f.extend({**it, "weight_mult": 1.0} for it in bucket[n_val:])
+            folds_data.append((tr_f, va_f))
+    elif split_mode == "grouped":
+        from sklearn.model_selection import StratifiedGroupKFold
+        if not group_map:
+            raise ValueError("split_mode='grouped' için geçerli group_map gereklidir.")
+        sgkf = StratifiedGroupKFold(n_splits=eff_folds, shuffle=True, random_state=seed)
+        y_pool = [int(it["label_id"]) for it in pool_items]
+        g_pool = [str(it["group_id"]) for it in pool_items]
+        for tr_idx, va_idx in sgkf.split(pool_items, y_pool, groups=g_pool):
+            tr_groups = {g_pool[i] for i in tr_idx}
+            va_groups = {g_pool[i] for i in va_idx}
+            assert tr_groups.isdisjoint(va_groups), "Kaynak video grubu train ve val arasında sızdı!"
+            tr_f = list(user_train_items) + [{**pool_items[i], "weight_mult": 1.0} for i in tr_idx]
+            va_f = [{**pool_items[i], "weight_mult": 1.0} for i in va_idx]
+            folds_data.append((tr_f, va_f))
+    else:
+        rng = random.Random(seed)
+        by_cls = {}
+        for it in pool_items:
+            by_cls.setdefault(it["label_id"], []).append(it)
+        cls_fold_buckets: Dict[int, List[List[Dict[str, Any]]]] = {}
+        for cls_id in sorted(by_cls.keys()):
+            bucket = sorted(by_cls[cls_id], key=lambda x: x["filename"])
+            rng.shuffle(bucket)
+            splits: List[List[Dict[str, Any]]] = [[] for _ in range(eff_folds)]
+            for idx_b, it in enumerate(bucket):
+                splits[idx_b % eff_folds].append(it)
+            cls_fold_buckets[cls_id] = splits
+        for f_idx in range(eff_folds):
+            tr_f = list(user_train_items)
+            va_f = []
+            for cls_id in sorted(cls_fold_buckets.keys()):
+                for s_idx, sub in enumerate(cls_fold_buckets[cls_id]):
+                    if s_idx == f_idx:
+                        va_f.extend({**it, "weight_mult": 1.0} for it in sub)
+                    else:
+                        tr_f.extend({**it, "weight_mult": 1.0} for it in sub)
+            folds_data.append((tr_f, va_f))
+
+    return folds_data, test_items, user_train_items
+
+
 def train_exercise_classifier(
     db_dataset: List[Dict[str, Any]],
     cached_dataset: Optional[List[Dict[str, Any]]] = None,
@@ -593,12 +721,17 @@ def train_exercise_classifier(
     dropout_p: float = 0.42,
     n_folds: int = 3,
     progress_cb: Optional[Callable[[str], None]] = None,
+    split_mode: str = "clip",
+    group_map: Optional[Dict[str, str]] = None,
+    seed: int = 42,
+    use_augmentation: bool = True,
+    include_gym_train: bool = True,
 ) -> Dict[str, Any]:
     """
-    Model A (ExerciseClassifierNet v6.1 — Multi-Scale ResTCN + SE + 1-Layer BiGRU + Attention)
-    3-Fold Stratified Ensemble eğitimi ve Held-Out resmi test değerlendirmesi.
+    Model A (ExerciseClassifierNet v6.3 — Multi-Scale ResTCN + SE + 1-Layer BiGRU + Attention)
+    Klip-düzeyi ('clip') veya Kaynak-Gruplu StratifiedGroupKFold ('grouped') eğitimi.
     """
-    set_deterministic_seed(42)
+    set_deterministic_seed(seed)
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     base_dim = len(BIOMECH_FEATURE_NAMES)
     num_classes = len(EXERCISE_CLASSES)
@@ -611,67 +744,15 @@ def train_exercise_classifier(
 
     if use_v6_cache:
         batch_size = max(batch_size, 128)
-        assert cached_dataset is not None
-        rng = random.Random(42)
-        by_cls: Dict[int, List[Dict[str, Any]]] = {}
-        for it in cached_dataset:
-            if it["split"] == "official_test":
-                test_items.append({**it, "weight_mult": 1.0})
-            else:
-                by_cls.setdefault(it["label_id"], []).append(it)
-
-        for item in db_dataset:
-            fn = item["filename"]
-            if fn in USER_GYM_TEST_VIDEOS:
-                test_items.append({
-                    **item,
-                    "label_id": USER_GYM_TEST_VIDEOS[fn],
-                    "domain": "user_gym_test",
-                    "weight_mult": 1.0,
-                })
-            else:
-                lbl = USER_GYM_TRAIN_VIDEOS.get(fn)
-                if lbl is not None:
-                    user_train_items.append({
-                        **item,
-                        "label_id": int(lbl),
-                        "domain": "user_gym_train",
-                        "weight_mult": 1.35,
-                    })
-
-        eff_folds = max(1, min(int(n_folds), 5))
-        cls_fold_buckets: Dict[int, List[List[Dict[str, Any]]]] = {}
-        for cls_id in sorted(by_cls.keys()):
-            bucket = sorted(by_cls[cls_id], key=lambda x: x["filename"])
-            rng.shuffle(bucket)
-            if eff_folds == 1:
-                n_val = max(1, int(round(len(bucket) * 0.15))) if len(bucket) >= 3 else 0
-                cls_fold_buckets[cls_id] = [bucket[:n_val], bucket[n_val:]]
-            else:
-                splits: List[List[Dict[str, Any]]] = [[] for _ in range(eff_folds)]
-                for idx_b, it in enumerate(bucket):
-                    splits[idx_b % eff_folds].append(it)
-                cls_fold_buckets[cls_id] = splits
-
-        if eff_folds == 1:
-            tr_f = list(user_train_items)
-            va_f: List[Dict[str, Any]] = []
-            for cls_id in sorted(cls_fold_buckets.keys()):
-                va_f.extend({**it, "weight_mult": 1.0} for it in cls_fold_buckets[cls_id][0])
-                tr_f.extend({**it, "weight_mult": 1.0} for it in cls_fold_buckets[cls_id][1])
-            folds_data.append((tr_f, va_f))
-        else:
-            for f_idx in range(eff_folds):
-                tr_f = list(user_train_items)
-                va_f = []
-                for cls_id in sorted(cls_fold_buckets.keys()):
-                    splits = cls_fold_buckets[cls_id]
-                    for s_idx, sub in enumerate(splits):
-                        if s_idx == f_idx:
-                            va_f.extend({**it, "weight_mult": 1.0} for it in sub)
-                        else:
-                            tr_f.extend({**it, "weight_mult": 1.0} for it in sub)
-                folds_data.append((tr_f, va_f))
+        folds_data, test_items, user_train_items = build_cv_folds(
+            cached_dataset=cached_dataset,
+            db_dataset=db_dataset,
+            n_folds=n_folds,
+            split_mode=split_mode,
+            group_map=group_map,
+            seed=seed,
+            include_gym_train=include_gym_train,
+        )
     else:
         window_size = 40
         stride = 5
@@ -751,7 +832,7 @@ def train_exercise_classifier(
     oof_y_pred: List[np.ndarray] = []
 
     for f_idx, (tr_items_f, va_items_f) in enumerate(folds_data):
-        set_deterministic_seed(42 + f_idx * 100)
+        set_deterministic_seed(seed + f_idx * 100)
         X_tr, y_tr, w_tr_dom, _, tr_vid_info = _build_split_tensors(tr_items_f, win_stride=stride)
         X_va, y_va, _, va_vid_names, va_vid_info = _build_split_tensors(va_items_f, win_stride=stride)
         if len(X_tr) == 0:
@@ -830,10 +911,10 @@ def train_exercise_classifier(
             for xb, yb in train_loader:
                 xb = xb.to(device)
                 yb = yb.to(device)
-                xb_aug = _augment_batch_v6(xb)
+                xb_aug = _augment_batch_v6(xb) if use_augmentation else xb
 
                 optimizer.zero_grad()
-                if random.random() < 0.35 and xb_aug.size(0) >= 4:
+                if use_augmentation and random.random() < 0.35 and xb_aug.size(0) >= 4:
                     lam = float(np.random.beta(0.25, 0.25))
                     perm = torch.randperm(xb_aug.size(0), device=device)
                     xb_mix = lam * xb_aug + (1.0 - lam) * xb_aug[perm]
@@ -1417,6 +1498,11 @@ def train_and_evaluate_models(
     use_quality_manifest: bool = True,
     gym_raw_cache_dir: Optional[str] = DEFAULT_GYM_RAW_CACHE_DIR,
     use_db_features: bool = False,
+    split_mode: str = "grouped",
+    clip_source_csv: str = DEFAULT_CLIP_SOURCE_CSV,
+    seed: int = 42,
+    use_augmentation: bool = True,
+    include_gym_train: bool = True,
 ) -> Dict[str, Any]:
     """
     Tüm v6.3 eğitim, değerlendirme, model kaydetme (.pt), JSON metrik kaydı (.json)
@@ -1453,6 +1539,9 @@ def train_and_evaluate_models(
             f"{len(db_dataset)} salon videosu ({db_frames:,} kare) = Toplam {total_videos:,} video."
         )
 
+    group_map = load_clip_group_map(clip_source_csv) if split_mode == "grouped" else {}
+    eff_split_mode = "grouped" if (split_mode == "grouped" and len(group_map) > 0) else "clip"
+
     ex_res = train_exercise_classifier(
         db_dataset=db_dataset,
         cached_dataset=cached_dataset,
@@ -1466,6 +1555,11 @@ def train_and_evaluate_models(
         dropout_p=0.42,
         n_folds=n_folds,
         progress_cb=progress_cb,
+        split_mode=eff_split_mode,
+        group_map=group_map,
+        seed=seed,
+        use_augmentation=use_augmentation,
+        include_gym_train=include_gym_train,
     )
     form_res = train_form_classifier(
         db_dataset, epochs=epochs_b, batch_size=32, lr=1e-3, weight_decay=3e-2, progress_cb=progress_cb
@@ -1663,11 +1757,16 @@ def main() -> None:
     parser.add_argument("--epochs-b", type=int, default=60, help="Model B epoch sayısı")
     parser.add_argument("--folds", type=int, default=3, help="Stratified K-Fold ensemble sayısı")
     parser.add_argument("--no-quality-filter", action="store_true", help="quality_manifest.json filtresini devre dışı bırak")
+    parser.add_argument("--split-mode", choices=["grouped", "clip"], default="grouped", help="StratifiedGroupKFold (grouped) veya klip düzeyi (clip)")
+    parser.add_argument("--clip-source-csv", default=DEFAULT_CLIP_SOURCE_CSV, help="Klip -> kaynak video grup eşleme CSV yolu")
+    parser.add_argument("--seed", type=int, default=42, help="Rastgelelik tohumu")
+    parser.add_argument("--no-aug", action="store_true", help="Veri artırmayı devre dışı bırak")
+    parser.add_argument("--no-gym-train", action="store_true", help="Salon eğitim videolarını hariç tut")
     parser.add_argument("--dry-run", action="store_true", help="Yalnızca veri yükleme/bölme istatistiklerini yazdır")
     args = parser.parse_args()
 
     print("=" * 95)
-    print(f"KATMAN 2 — PYTORCH v6.3 ({args.folds}-FOLD ENSEMBLE) EĞİTİM VE DEĞERLENDİRME MODÜLÜ (22 SINIF)")
+    print(f"KATMAN 2 — PYTORCH v6.3 ({args.folds}-FOLD {args.split_mode.upper()}) EĞİTİM VE DEĞERLENDİRME MODÜLÜ (22 SINIF)")
     print("=" * 95)
 
     if args.dry_run:
@@ -1678,9 +1777,14 @@ def main() -> None:
         else:
             db_ds = load_dataset_from_db(args.db_path)
         cache_ds = load_cached_v6_dataset(args.cache_dir, use_quality_manifest=not args.no_quality_filter)
+        gmap = load_clip_group_map(args.clip_source_csv) if args.split_mode == "grouped" else {}
+        folds, te_items, _ = build_cv_folds(
+            cache_ds, db_ds, n_folds=args.folds, split_mode=args.split_mode if gmap else "clip",
+            group_map=gmap, seed=args.seed, include_gym_train=not args.no_gym_train,
+        )
         print(
-            f"[DRY-RUN] Salon videoları: {len(db_ds)} [{db_src}] | Önbellek videoları: {len(cache_ds)} "
-            f"(kalite filtresi={'KAPALI' if args.no_quality_filter else 'AÇIK'})"
+            f"[DRY-RUN] Salon: {len(db_ds)} [{db_src}] | Önbellek: {len(cache_ds)} (kalite={'KAPALI' if args.no_quality_filter else 'AÇIK'}) | "
+            f"Bölme={args.split_mode} | Katlar={len(folds)} (Fold1: {len(folds[0][0])} tr / {len(folds[0][1])} va) | Test={len(te_items)}"
         )
         return
 
@@ -1697,6 +1801,11 @@ def main() -> None:
             use_quality_manifest=not args.no_quality_filter,
             gym_raw_cache_dir=args.gym_raw_cache_dir,
             use_db_features=args.use_db_features,
+            split_mode=args.split_mode,
+            clip_source_csv=args.clip_source_csv,
+            seed=args.seed,
+            use_augmentation=not args.no_aug,
+            include_gym_train=not args.no_gym_train,
         )
     finally:
         _set_windows_keep_awake(False)

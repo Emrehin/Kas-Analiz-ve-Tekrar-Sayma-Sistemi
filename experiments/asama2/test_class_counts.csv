@@ -1,0 +1,23 @@
+﻿class_id,class_short_name,train_kaggle_clips,train_kaggle_unique_sources,test_kaggle_all,test_kaggle_clean,test_gym,test_total_all69,test_total_clean61
+0,Bicep Curl,99,63,2,1,0,2,1
+1,Bench Press,75,52,3,3,0,3,3
+2,Chest Fly,76,40,4,2,1,5,3
+3,Deadlift,68,39,2,2,0,2,2
+4,Decline Bench,64,25,3,3,0,3,3
+5,Hammer Curl,71,38,3,3,1,4,4
+6,Hip Thrust,56,27,3,3,0,3,3
+7,Incline Press,65,32,3,3,2,5,5
+8,Lat Pulldown,65,46,3,3,1,4,4
+9,Lateral Raise,55,39,2,2,0,2,2
+10,Leg Extension,58,33,3,0,0,3,0
+11,Leg Raises,63,35,3,3,0,3,3
+12,Plank,151,22,2,2,0,2,2
+13,Pull-Up,59,36,3,2,0,3,2
+14,Push-Up,80,51,2,2,0,2,2
+15,Romanian DL,55,25,3,3,0,3,3
+16,Russian Twist,52,25,3,3,0,3,3
+17,Shoulder Press,35,27,3,3,1,4,4
+18,Squat,86,32,3,3,0,3,3
+19,T-Bar / Row,62,42,3,3,1,4,4
+20,Tricep Pushdown,57,48,2,1,1,3,2
+21,Tricep Dips,40,25,3,3,0,3,3
