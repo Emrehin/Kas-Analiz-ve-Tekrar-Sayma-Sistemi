@@ -1,0 +1,32 @@
+{
+  "seeds_cv_5": [
+    42,
+    102,
+    202,
+    302,
+    402
+  ],
+  "seeds_ablation_3": [
+    42,
+    102,
+    202
+  ],
+  "form_model_b_seed": 42,
+  "fold_seed_formula": "seed + fold_idx * 100",
+  "window_size": 60,
+  "train_val_stride": 10,
+  "test_infer_stride": 6,
+  "target_fps": 20.0,
+  "epochs_model_a_asama1": 80,
+  "epochs_model_a_asama2": 75,
+  "epochs_model_b": 60,
+  "manifests": {
+    "hybrid": "experiments/asama6/manifests/quality_manifest_hybrid.json",
+    "mp_only": "experiments/asama6/manifests/quality_manifest_mp_only.json"
+  },
+  "splits": {
+    "source_grouped_5seeds": "experiments/asama6/splits/splits_source_grouped_5seeds.csv",
+    "clip_stratified_5seeds": "experiments/asama6/splits/splits_clip_stratified_5seeds.csv",
+    "clip_to_source_groups": "experiments/asama2/clip_to_source.csv"
+  }
+}

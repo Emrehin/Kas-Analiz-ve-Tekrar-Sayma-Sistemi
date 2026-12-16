@@ -1,0 +1,18 @@
+﻿component,version,notes
+os,Windows-10-10.0.19045-SP0,İşletim sistemi
+python,3.13.5,Python yorumlayıcı sürümü
+cuda_runtime,12.6,PyTorch CUDA derleme sürümü
+cudnn,91002,cuDNN sürümü
+gpu_device,NVIDIA GeForce RTX 3050 Ti Laptop GPU,Kullanılan GPU aygıtı
+torch,2.14.1+cu126,Derin öğrenme çatısı
+torchvision,0.29.1+cu126,Görüntü yardımcı paketi
+ultralytics,8.3.166,YOLOv11-Pose Katman 1 motoru
+mediapipe,1.2.2,BlazePose PoseLandmarker Katman 1 motoru
+opencv-python,5.0.0,"Video I/O, DCT ve çizim"
+numpy,2.5.4,Sayısal dizi ve lineer cebir
+scipy,1.18.1,Sinyal işleme (find_peaks)
+scikit-learn,1.10.0,StratifiedGroupKFold & RandomForest
+lightgbm,4.7.0,LightGBM baseline
+matplotlib,3.11.2,600 DPI PNG + PDF grafik üretimi
+pillow,13.0.0,Görsel doğrulama ve ICO/PNG işleme
+joblib,1.6.0,Paralel yardımcı araçlar

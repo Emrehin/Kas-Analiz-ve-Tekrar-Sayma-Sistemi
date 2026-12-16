@@ -1,3 +1,4 @@
+import argparse
 import os
 import sqlite3
 import math
@@ -61,7 +62,9 @@ def _draw_bad_intervals(ax, ts: np.ndarray, valid_a: np.ndarray) -> None:
 
 def generate_analysis_dashboard(
     db_path: str = "antrenman_analiz.db",
-    output_path: str = "spor_algilama_zaman_serisi_analizi.png"
+    output_path: str = "spor_algilama_zaman_serisi_analizi.png",
+    dpi: int = 600,
+    save_pdf: bool = True,
 ) -> str:
     """
     3NF SQLite veritabanındaki tüm videoların zaman serisi açı grafikleri, tepe/çukur
@@ -86,7 +89,7 @@ def generate_analysis_dashboard(
     db_size_mb = (os.path.getsize(db_path) / (1024.0 * 1024.0)) if os.path.exists(db_path) else 0.0
 
     if n_vids == 0:
-        fig = Figure(figsize=(8, 4), dpi=150)
+        fig = Figure(figsize=(8, 4), dpi=dpi)
         fig.patch.set_facecolor("#F8FAFC")
         ax = fig.add_subplot(111)
         ax.axis("off")
@@ -96,14 +99,16 @@ def generate_analysis_dashboard(
             ha="center", va="center", fontsize=12, fontweight="bold", color="#334155"
         )
         FigureCanvasAgg(fig)
-        fig.savefig(output_path, dpi=150)
+        fig.savefig(output_path, dpi=dpi)
+        if save_pdf:
+            fig.savefig(os.path.splitext(output_path)[0] + ".pdf")
         conn.close()
         return os.path.abspath(output_path)
 
     cols = 3 if n_vids > 8 else 2
     rows_grid = max(4, math.ceil((n_vids + 1) / cols))
 
-    fig = Figure(figsize=(6.2 * cols, 3.6 * rows_grid), dpi=150)
+    fig = Figure(figsize=(6.2 * cols, 3.6 * rows_grid), dpi=dpi)
     fig.patch.set_facecolor("#F8FAFC")
     FigureCanvasAgg(fig)
 
@@ -189,15 +194,15 @@ def generate_analysis_dashboard(
     tot_angles_db = counts["angles"]
 
     summary_text = (
-        "3NF SQLITE VERİTABANI VE ÇOKLU MODEL ÖZETİ (v5.0)\n"
+        "3NF SQLITE VERİTABANI VE ÇOKLU MODEL ÖZETİ (v6.3)\n"
         "────────────────────────────────────────────────────\n"
-        "• Katman 1 : YOLOv11-Pose + MediaPipe PoseLandmarker\n"
-        "• Katman 2 : PyTorch (8 Sınıf Egzersiz + Form MLP)\n"
-        "• Ajanlar  : Sporcu Seçici + Füzyon + Tanıma + Form\n"
+        "• Katman 1 : YOLOv11s-Pose + MediaPipe PoseLandmarker\n"
+        "• Katman 2 : PyTorch (22 Sınıf Egzersiz + Form MLP)\n"
+        "• Modüller : Sporcu Seçici + Füzyon + Tanıma + Form\n"
         f"• İşlenen Video Sayısı: {n_vids} Video ({tot_frames_db:,} Kare)\n"
         f"• Veritabanı Boyutu   : {db_size_mb:.2f} MB\n"
         "• 3NF Tablo Kayıtları:\n"
-        f"   - videos    : {n_vids} video özeti (8 Egzersiz Sınıfı)\n"
+        f"   - videos    : {n_vids} video özeti (Kural Tabanlı Modül 3)\n"
         f"   - frames    : {tot_frames_db:,} zaman damgalı video karesi\n"
         f"   - keypoints : {tot_kps_db:,} adet 3B eklem (vis > 0.75)\n"
         f"   - angles    : {tot_angles_db:,} adet trigonometrik açı\n"
@@ -217,16 +222,30 @@ def generate_analysis_dashboard(
     )
 
     fig.suptitle(
-        "Bilgisayarlı Görü ve Zaman Serisi Analizi ile Otonom Antrenman Form Analizi ve Tekrar Sayma Sistemi (v5.0)\n"
-        "(YOLOv11-Pose + MediaPipe PoseLandmarker + Katman 2 PyTorch Füzyonu ve scipy.signal.find_peaks Çıktıları)",
+        "Bilgisayarlı Görü ve Zaman Serisi Analizi ile Antrenman Form Analizi ve Tekrar Sayma Sistemi (v6.3)\n"
+        "(YOLOv11s-Pose + MediaPipe PoseLandmarker + Katman 2 PyTorch Füzyonu ve scipy.signal.find_peaks Çıktıları)",
         fontsize=12.8, fontweight="bold", color="#0F172A", y=0.99
     )
     fig.tight_layout(rect=[0, 0, 1, 0.96])
-    fig.savefig(output_path, dpi=150)
+    os.makedirs(os.path.dirname(os.path.abspath(output_path)), exist_ok=True)
+    fig.savefig(output_path, dpi=dpi)
+    if save_pdf:
+        fig.savefig(os.path.splitext(output_path)[0] + ".pdf")
     conn.close()
     return os.path.abspath(output_path)
 
 
 if __name__ == "__main__":
-    out_file = generate_analysis_dashboard()
+    parser = argparse.ArgumentParser(description="24 videoluk zaman serisi dashboard üreticisi")
+    parser.add_argument("--db-path", default="antrenman_analiz.db")
+    parser.add_argument("--output-path", default="spor_algilama_zaman_serisi_analizi.png")
+    parser.add_argument("--dpi", type=int, default=600)
+    parser.add_argument("--no-pdf", action="store_true")
+    args = parser.parse_args()
+    out_file = generate_analysis_dashboard(
+        db_path=args.db_path,
+        output_path=args.output_path,
+        dpi=args.dpi,
+        save_pdf=not args.no_pdf,
+    )
     print(f"Saved dashboard to {out_file}")

@@ -343,17 +343,33 @@ Aşağıdaki **600 DPI** grafikler `egitim_ve_degerlendirme.py` tarafından `exp
 | **Bölüm 6 Model A & Model B Sonuçları** | `python egitim_ve_degerlendirme.py --output-dir experiments/asama1/run_clean24_raw --folds 5 --epochs-a 80 --epochs-b 60` + `python scripts/asama1_export_metrics_csv.py` | [experiments/asama1/asama1_metrics_summary.csv](experiments/asama1/asama1_metrics_summary.csv), [experiments/asama1/model_a_fold_summary.csv](experiments/asama1/model_a_fold_summary.csv), [experiments/asama1/model_a_per_class.csv](experiments/asama1/model_a_per_class.csv), [experiments/asama1/model_b_per_class.csv](experiments/asama1/model_b_per_class.csv) |
 | **v6.3-baseline (29 vs 24 Video) Fark Notu** | Belgeleme | [experiments/asama1/veritabani_fark_notu.md](experiments/asama1/veritabani_fark_notu.md) |
 
+### 6.6 Aşama 2 Özeti — Kaynak Gruplu CV (`StratifiedGroupKFold`), 6 Model × 5 Tohum ve Ablasyon
+
+Eski klip düzeyli çapraz doğrulamadaki kaynak video sızıntısını ölçmek ve gidermek amacıyla `1.571` klip 64-bit pHash ile ham kaynak videolara eşleştirilmiş (`1.540/1.571` eşleşme, **854** benzersiz kaynak grubu; `61` resmi test videosunun **8**'inde eğitim kaynağı örtüşmesi tespit edilmiştir: [experiments/asama2/test_overlap.csv](experiments/asama2/test_overlap.csv)). Tüm bulgular [experiments/asama2/asama2_rapor.md](experiments/asama2/asama2_rapor.md) içinde raporlanmıştır:
+
+- **Klip vs Kaynak Gruplu CV (5 Tohum Ortalaması, [experiments/asama2/cv_comparison_summary.csv](experiments/asama2/cv_comparison_summary.csv)):**
+  - Klip düzeyli CV OOF video doğruluğunu **+6–8 puan** şişirmektedir (`TCN-BiGRU-Attn`: `%94.52` → **`%87.57 ± 0.63`**).
+  - Kaynak gruplu CV'de **Biyomekanik ST-GCN (`%88.42 ± 0.61` OOF, `%76.39` Temiz 61 Test)** OOF doğruluğunda, **`LightGBM (256-Stat)` (`%80.29` Test69 / `%77.71 ± 0.80` Temiz 61 Test / `%96.52` Top-3)** ise dış testte en yüksek genelleme skorunu vermiştir.
+- **Ablasyon Çalışması (3 Tohum, [experiments/asama2/ablation_summary.csv](experiments/asama2/ablation_summary.csv)):** Veri artırma kapatıldığında Temiz 61 Test doğruluğu `%76.5 → %73.2` (**-3.3 puan**), YOLO füzyonu kapatıldığında (`yalnız MediaPipe`) `%76.5 → %74.6` (**-1.9 puan**) düşmüştür.
+- **600 DPI PNG + PDF Görselleri:**
+  - [CV ve Ablasyon Karşılaştırması (600 DPI PNG)](experiments/asama2/cv_and_ablation_comparison_600dpi.png) | [PDF](experiments/asama2/cv_and_ablation_comparison_600dpi.pdf)
+  - [Kaynak Gruplu OOF Karmaşıklık Matrisi (600 DPI PNG)](experiments/asama2/cm_oof_grouped_tcn_bigru_600dpi.png) | [PDF](experiments/asama2/cm_oof_grouped_tcn_bigru_600dpi.pdf)
+  - [Dış Test Karmaşıklık Matrisi (600 DPI PNG)](experiments/asama2/cm_test_grouped_tcn_bigru_600dpi.png) | [PDF](experiments/asama2/cm_test_grouped_tcn_bigru_600dpi.pdf)
+
 ---
 
 ## 7. Masaüstü Programı (GUI v6.3) Kurulum ve Kullanım Kılavuzu
 
 ### 7.1 Gereksinimler
 
-- **Python:** 3.10 veya üzeri
-- **Kütüphaneler (`requirements.txt`):** `opencv-python>=4.8.0`, `mediapipe>=0.10.0`, `ultralytics>=8.3.0`, `torch>=2.0.0`, `numpy>=1.24.0`, `scipy>=1.10.0`, `matplotlib>=3.7.0`, `pillow>=10.0.0`
+- **Python & GPU Ortamı:** `Python 3.13.5` | `CUDA 12.6` (`cuDNN 91002`) | `NVIDIA GeForce RTX 3050 Ti Laptop GPU`
+- **Sabitlenmiş Kütüphaneler (`requirements.txt` — `==` sürümleri):**
+  - `torch==2.14.1+cu126`, `torchvision==0.29.1+cu126` (`--extra-index-url https://download.pytorch.org/whl/cu126`)
+  - `mediapipe==1.2.2`, `ultralytics==8.3.166`, `opencv-python==5.0.0.93`
+  - `numpy==2.5.4`, `scipy==1.18.1`, `scikit-learn==1.10.0`, `lightgbm==4.7.0`, `joblib==1.6.0`, `matplotlib==3.11.2`, `pillow==13.0.0`
 - **Model Ağırlıkları:**
   - Katman 1: `yolo11s-pose.pt`, `yolo11n-pose.pt` ve `pose_landmarker_full.task`
-  - Katman 2: `egzersiz_siniflandirma_modeli.pt` (22 sınıf 5-Fold Ensemble + Model B ağırlıkları; güncel Aşama 1 ağırlıkları `experiments/asama1/run_clean24_raw/egzersiz_siniflandirma_modeli.pt` altındadır)
+  - Katman 2: `egzersiz_siniflandirma_modeli.pt` (kök referans), [experiments/asama1/run_clean24_raw/egzersiz_siniflandirma_modeli.pt](experiments/asama1/run_clean24_raw/egzersiz_siniflandirma_modeli.pt) (Aşama 1), [experiments/asama2/model_a_grouped_seed42.pt](experiments/asama2/model_a_grouped_seed42.pt) (Aşama 2 kaynak gruplu Model A). Tam SHA-256 kayıtları [experiments/asama6/model_weights_registry.csv](experiments/asama6/model_weights_registry.csv) dosyasındadır.
 
 ### 7.2 Kurulum Adımları
 
@@ -428,12 +444,14 @@ kas_analiz_projesi/
 ├── toplu_egitim_hazirla.py                # Checkpoint/Resume & Seçici Yeniden Çıkarım Destekli Pose Çıkarıcı
 ├── veri_seti_ayikla.py                    # Veri Seti Kalite Denetimi ve Bozuk Klip Ayıklama Modülü (quality_manifest.json)
 ├── egitim_ve_degerlendirme.py             # Katman 2 PyTorch v6.3 5-Fold GPU Ensemble Eğitim & Değerlendirme Modülü
-├── scripts/                               # Aşama 1 tekrarlanabilir CSV/meta/diff üretim betikleri
-│   ├── asama1_build_gym_meta.py           # 24 salon videosu teknik meta ve etiketleme şablonu üretici
-│   ├── asama1_export_db_table.py          # Bölüm 4 & 5 3NF DB tablosu üretici
-│   ├── asama1_extract_gym_raw_cache.py    # Ham pose öznitelik çıkarımı & feature_diff.csv üretici
-│   └── asama1_export_metrics_csv.py       # Eğitim metrikleri CSV dışa aktarıcısı
-├── experiments/asama1/                    # Aşama 1 deney klasörü (CSV'ler, fark notu ve 600 DPI clean24_raw çıktıları)
+├── scripts/                               # Aşama 1, 2 ve 6 tekrarlanabilir CSV/deney/grafik/denetim betikleri
+│   ├── asama1_*.py                        # Salon meta, DB tablosu, ham pose diff, metrik CSV betikleri
+│   ├── asama2_*.py                        # pHash eşleme, test örtüşme, 72-koşulu benchmark, 600 DPI grafik, rapor
+│   └── asama6_*.py                        # Ortam CSV, 600 DPI PDF ihracı, bölme/manifesto/ağırlık kaydı, gizlilik denetimi
+├── experiments/
+│   ├── asama1/                            # Aşama 1 CSV'leri, fark notu ve 600 DPI PNG+PDF clean24_raw çıktıları
+│   ├── asama2/                            # Aşama 2 (72 koşu JSON'u, CSV'ler, 600 DPI PNG+PDF, asama2_rapor.md, model_a_grouped_seed42.pt)
+│   └── asama6/                            # Teslim paketi (bölme CSV'leri, kalite manifestoları, ağırlık kaydı, ortam & gizlilik CSV'leri)
 ├── egzersiz_siniflandirma_modeli.pt       # Temel (v6.3-baseline) Eğitilmiş Model Ağırlıkları (8.99 MB)
 ├── model_egitim_metrikleri.json           # Temel (v6.3-baseline) Eğitim Metrikleri JSON'u
 ├── egitim_epoch_loss_accuracy.png         # Temel (v6.3-baseline) Epoch vs. Loss/Accuracy Grafiği
@@ -460,3 +478,26 @@ kas_analiz_projesi/
 ## 8. GitHub'a Yükleme
 
 Bu projeyi kendi GitHub hesabınıza aktarmak için **`GitHub_Yukle.bat`** betiğini çalıştırabilirsiniz.
+
+---
+
+## 9. Aşama 6 — Tekrarlanabilirlik, Sürüm ve Teslim Eşlemesi
+
+Depodaki her sayı, grafik ve model ağırlığı tek komutla yeniden üretilebilir biçimde belgelenmiştir.
+
+### 9.1 Tablo X → Komut → CSV / Grafik Eşlemesi
+
+| Tablo / Görsel | Tek Komut | Üretilen CSV / Grafik Dosyaları |
+|---|---|---|
+| **Bölüm 4 DB Hacmi & Bölüm 5 Tablosu** | `python scripts/asama1_export_db_table.py` | [db_stats_summary.csv](experiments/asama1/db_stats_summary.csv), [bolum5_db_tablo.csv](experiments/asama1/bolum5_db_tablo.csv) |
+| **Bölüm 5 Zaman Serisi Panosu (600 DPI PNG+PDF)** | `python scripts/asama6_export_pdf_figures.py` | [spor_algilama_zaman_serisi_analizi_600dpi.png](experiments/asama6/spor_algilama_zaman_serisi_analizi_600dpi.png) (`.pdf`) |
+| **Salon Videoları Teknik Meta Şablonu** | `python scripts/asama1_build_gym_meta.py` | [gym_videos_meta.csv](experiments/asama1/gym_videos_meta.csv) |
+| **Ham Pose vs Eski DB Öznitelik Farkı** | `python scripts/asama1_extract_gym_raw_cache.py` | [feature_diff.csv](experiments/asama1/feature_diff.csv) |
+| **Bölüm 6.2–6.4 Model A & Model B (Aşama 1)** | `python egitim_ve_degerlendirme.py --output-dir experiments/asama1/run_clean24_raw --folds 5 --epochs-a 80 --epochs-b 60` + `python scripts/asama1_export_metrics_csv.py` + `python scripts/asama6_export_pdf_figures.py` | [asama1_metrics_summary.csv](experiments/asama1/asama1_metrics_summary.csv), [model_a_per_class.csv](experiments/asama1/model_a_per_class.csv), [model_b_per_class.csv](experiments/asama1/model_b_per_class.csv), `experiments/asama1/run_clean24_raw/*.{png,pdf}` |
+| **Aşama 2 Klip–Kaynak Eşleştirmesi** | `python scripts/asama2_match_sources.py` | [clip_to_source.csv](experiments/asama2/clip_to_source.csv), [unmatched_by_class.csv](experiments/asama2/unmatched_by_class.csv) |
+| **Aşama 2 Resmi Test Örtüşmesi** | `python scripts/asama2_check_test_overlap.py` | [test_overlap.csv](experiments/asama2/test_overlap.csv) |
+| **Aşama 2 CV (6 Model × 5 Tohum) & Ablasyon** | `python scripts/asama2_run_benchmarks.py --phase all` | [cv_comparison.csv](experiments/asama2/cv_comparison.csv), [cv_comparison_summary.csv](experiments/asama2/cv_comparison_summary.csv), [ablation_results.csv](experiments/asama2/ablation_results.csv), [ablation_summary.csv](experiments/asama2/ablation_summary.csv), [per_video_predictions.csv](experiments/asama2/per_video_predictions.csv), [test_class_counts.csv](experiments/asama2/test_class_counts.csv) |
+| **Aşama 2 600 DPI PNG+PDF Matrisler & Rapor** | `python scripts/asama2_plot_results.py` + `python scripts/asama2_write_report.py` | `experiments/asama2/*_600dpi.{png,pdf}`, [asama2_rapor.md](experiments/asama2/asama2_rapor.md) |
+| **Ortam & Sabit Sürümler** | `python scripts/asama6_export_env.py` | [requirements.txt](requirements.txt), [environment_versions.csv](experiments/asama6/environment_versions.csv) |
+| **Tohumlar, Bölme CSV'leri, Manifestolar & Ağırlıklar** | `python scripts/asama6_export_splits_and_manifests.py` | [seeds_and_config.json](experiments/asama6/seeds_and_config.json), [splits_source_grouped_5seeds.csv](experiments/asama6/splits/splits_source_grouped_5seeds.csv), [splits_clip_stratified_5seeds.csv](experiments/asama6/splits/splits_clip_stratified_5seeds.csv), `experiments/asama6/manifests/*.json`, [model_weights_registry.csv](experiments/asama6/model_weights_registry.csv) |
+| **Gizlilik ve Kişisel Veri Denetimi** | `python scripts/asama6_privacy_audit.py` | [privacy_audit.csv](experiments/asama6/privacy_audit.csv) (`0` video, `0` yüz görüntüsü, `0` yerel yol sızıntısı) |

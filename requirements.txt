@@ -1,8 +1,24 @@
-opencv-python>=4.8.0
-mediapipe>=0.10.0
-ultralytics>=8.3.0
-torch>=2.0.0
-numpy>=1.24.0
-scipy>=1.10.0
-matplotlib>=3.7.0
-pillow>=10.0.0
+# ==============================================================================
+# Sabitlenmiş Bağımlılıklar (Aşama 6 — Tekrarlanabilir Teslim Formatı)
+# Çalışma Ortamı:
+#   - Python    : 3.13.5 (Windows x86_64)
+#   - CUDA      : 12.6 (cuDNN 91002)
+#   - GPU       : NVIDIA GeForce RTX 3050 Ti Laptop GPU (4 GB VRAM)
+#   - PyTorch   : 2.14.1+cu126  (--extra-index-url https://download.pytorch.org/whl/cu126)
+#   - MediaPipe : 1.2.2
+#   - Ultralytics: 8.3.166
+# ==============================================================================
+--extra-index-url https://download.pytorch.org/whl/cu126
+
+joblib==1.6.0
+lightgbm==4.7.0
+matplotlib==3.11.2
+mediapipe==1.2.2
+numpy==2.5.4
+opencv-python==5.0.0.93
+pillow==13.0.0
+scikit-learn==1.10.0
+scipy==1.18.1
+torch==2.14.1+cu126
+torchvision==0.29.1+cu126
+ultralytics==8.3.166

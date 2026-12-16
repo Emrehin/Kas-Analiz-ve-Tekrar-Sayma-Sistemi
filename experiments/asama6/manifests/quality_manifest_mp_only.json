@@ -1,0 +1,3297 @@
+{
+  "created_at": "2026-12-16 09:54:16",
+  "criteria": {
+    "min_res": 360,
+    "min_frames": 48,
+    "min_duration": 2.0,
+    "min_pose_ratio": 0.7,
+    "max_jitter": 0.35,
+    "min_per_class": 25
+  },
+  "summary": {
+    "total_train_pool": 1559,
+    "kept_train_pool": 1394,
+    "rejected_train_pool": 165,
+    "official_test_count": 59,
+    "reason_counts": {
+      "too_short": 40,
+      "low_pose_ratio": 114,
+      "tiny_res": 8,
+      "high_jitter": 21
+    },
+    "sub_480p_kept_count": 110,
+    "horizontal_clean_count": 496
+  },
+  "per_class_summary": {
+    "barbell biceps curl": {
+      "total": 107,
+      "kept": 90,
+      "rejected": 17
+    },
+    "bench press": {
+      "total": 92,
+      "kept": 51,
+      "rejected": 41
+    },
+    "chest fly machine": {
+      "total": 76,
+      "kept": 76,
+      "rejected": 0
+    },
+    "deadlift": {
+      "total": 69,
+      "kept": 68,
+      "rejected": 1
+    },
+    "decline bench press": {
+      "total": 78,
+      "kept": 50,
+      "rejected": 28
+    },
+    "hammer curl": {
+      "total": 73,
+      "kept": 67,
+      "rejected": 6
+    },
+    "hip thrust": {
+      "total": 56,
+      "kept": 53,
+      "rejected": 3
+    },
+    "incline bench press": {
+      "total": 72,
+      "kept": 50,
+      "rejected": 22
+    },
+    "lat pulldown": {
+      "total": 67,
+      "kept": 59,
+      "rejected": 8
+    },
+    "lateral raise": {
+      "total": 55,
+      "kept": 55,
+      "rejected": 0
+    },
+    "leg extension": {
+      "total": 56,
+      "kept": 55,
+      "rejected": 1
+    },
+    "leg raises": {
+      "total": 65,
+      "kept": 60,
+      "rejected": 5
+    },
+    "plank": {
+      "total": 151,
+      "kept": 151,
+      "rejected": 0
+    },
+    "pull up": {
+      "total": 61,
+      "kept": 55,
+      "rejected": 6
+    },
+    "push-up": {
+      "total": 83,
+      "kept": 81,
+      "rejected": 2
+    },
+    "romanian deadlift": {
+      "total": 55,
+      "kept": 50,
+      "rejected": 5
+    },
+    "russian twist": {
+      "total": 52,
+      "kept": 52,
+      "rejected": 0
+    },
+    "shoulder press": {
+      "total": 37,
+      "kept": 35,
+      "rejected": 2
+    },
+    "squat": {
+      "total": 87,
+      "kept": 85,
+      "rejected": 2
+    },
+    "t bar row": {
+      "total": 62,
+      "kept": 61,
+      "rejected": 1
+    },
+    "tricep dips": {
+      "total": 40,
+      "kept": 37,
+      "rejected": 3
+    },
+    "tricep pushdown": {
+      "total": 65,
+      "kept": 53,
+      "rejected": 12
+    }
+  },
+  "rejected_cache_keys": [
+    "010da72cf114bf81",
+    "028b9beb54d0c715",
+    "049fec95483cd7ce",
+    "075d899d154deb06",
+    "07d74e11ef6fafa9",
+    "089f33b2c27b8315",
+    "09d41391ab525d63",
+    "0b8f0a7010ec242c",
+    "0e7d7cf29ac99bc2",
+    "0f036916da5f9a1d",
+    "0fcabb39153eb8ce",
+    "1293599dbc16d52d",
+    "12d5dd44b15fe5f7",
+    "18478cb8f692713b",
+    "1c5cc047e9d6678d",
+    "1ee488f214c9eec9",
+    "201f7b81d64c6b6a",
+    "220a7645de6f3a2d",
+    "22cc4be62e60a0b6",
+    "2361b457d4465264",
+    "241418109f7c440d",
+    "24197aec2a1a9a4c",
+    "24311e72688ab567",
+    "2504dcdcc498f1fa",
+    "27b4e824a7387140",
+    "2865b561e08b4a77",
+    "291ffd1ed1661eca",
+    "2b3ceddf3dd3cc8b",
+    "2d048ac79081a33d",
+    "2ded140b43653bc3",
+    "2f10140a0734c800",
+    "3086de86788111f0",
+    "30d790a559274d16",
+    "31d0cf60fe0a50c0",
+    "351d72c357bbdf5f",
+    "36b3a89be910e51e",
+    "37b976e0734c6211",
+    "3a6b233b0fa5b307",
+    "3b013e1e8a983301",
+    "3b1929c50d1ae37a",
+    "3bd1a7b40f16a678",
+    "3bd68f8409801eed",
+    "3c0e4e49da6a269b",
+    "3c46b9cad52596bc",
+    "3ecbc3c18c308015",
+    "405a125eaac2e9fd",
+    "409dbece0edd97ba",
+    "40e75a8100016a88",
+    "445b20a9a22b45a5",
+    "44c440a394befefc",
+    "46289286ecaa32be",
+    "47f9ea3f3e751bea",
+    "485a0d9740e1337b",
+    "4924d6bf42628b9b",
+    "4a747c3f9d81e9cd",
+    "4ac6b39ae554b5df",
+    "4b488542f9f63f4b",
+    "4bd5c166d8ab12a7",
+    "4cf70bd79662fd5f",
+    "4eb31644c7b33c7c",
+    "4fa5e4051bd525ea",
+    "50559d03c6440f77",
+    "556ef326ce29b491",
+    "557fcc1faecb79c9",
+    "55b2b4c4509c0e60",
+    "56bf479335f211c6",
+    "5d0c30b27f57d1ff",
+    "5e2b60fba8e5effb",
+    "5e31fed81895a861",
+    "60d5a530092ece31",
+    "615d44d001a6d494",
+    "656f1f86340cff8e",
+    "65f4c0419a47e531",
+    "6762ab26298c97bf",
+    "686be012fd613f2c",
+    "698b0f91fb6cddf0",
+    "6c01d7abb6043819",
+    "6f8cde3fb47acb0d",
+    "71b22ec92b91b902",
+    "76333d484203253c",
+    "77f348e819300bd5",
+    "799cd89ca9daec16",
+    "7c25c38b6c876f1d",
+    "7ca1baec7d79bd0e",
+    "7e44353bb46792c2",
+    "80918cac2d2c2262",
+    "80d14437f93f0dd4",
+    "819f794f911479a7",
+    "8282de28f39919bf",
+    "83deb17fea4c6a1a",
+    "844d73ef6e1998d3",
+    "84e73fedadee20c2",
+    "85440ea80906eac8",
+    "8699f380411719a4",
+    "885d254a9c064492",
+    "8a74df987b07fd51",
+    "8b67f9ef77a593d4",
+    "8fb278b250adaa17",
+    "909e91b73499e454",
+    "942659dd408f2ef5",
+    "94425eece5d04892",
+    "98092a0a710cd0f9",
+    "98197db3e08da1e9",
+    "9c8d4713990d4afc",
+    "9e2c1b59f6e8a5a6",
+    "a04d52b3d7d7bdcb",
+    "a10d6dc53e07ec52",
+    "a1972a181c0acca2",
+    "a291c310780cbce2",
+    "a5d0bb399b4dd0ea",
+    "a9d316deffdc9408",
+    "aa30b3677aa54fea",
+    "ad391baf585c0cb8",
+    "ad70572df5042e1f",
+    "adc3de72f45914ec",
+    "af60472a85936dcd",
+    "afa36b9aa3b618c1",
+    "b104ada0b455be70",
+    "b2b1a829c0e93c99",
+    "b53c39ed0e15979a",
+    "b8564de5619781a5",
+    "b94f68ffb6094830",
+    "bac560d962bc2597",
+    "c0dc6e5d41d78484",
+    "c170c39eb2241ad7",
+    "c20462d1c6461b5b",
+    "c4bb0144fae51aa2",
+    "c546093a8cf245fd",
+    "c9601717455c3f03",
+    "cb6483c113fdf705",
+    "cb6c498f94c34f0f",
+    "cf0fe2c7bdf3667b",
+    "d0ebaff7f64baf50",
+    "d122b51ae037f56b",
+    "d23195cb6ec1be17",
+    "d88ad45062350c88",
+    "dddf710dfa411420",
+    "df0601badbc9d687",
+    "e0e6feebd6eb71ce",
+    "e3be6434d54ee519",
+    "e40db3649d17a666",
+    "e54670cf80dcb587",
+    "e5c8054053f1148c",
+    "e712114067c61ec3",
+    "e96b590da8c28a76",
+    "e99221ffce6672dc",
+    "ea155f087d5e76cd",
+    "ea18f107e78d700a",
+    "ea54d8f9fd07c5fe",
+    "eb3ba60c9ec1f3c1",
+    "eb6be6f6aebefc52",
+    "ebd2a1a202bb375f",
+    "ec0d1bc7c151ddf6",
+    "eccb9e74bc067904",
+    "ede2ea746c635870",
+    "ee1171d912163c2e",
+    "eed6afb1002ec8df",
+    "eee5ab7ef936b6aa",
+    "efab399361ab312d",
+    "f84134637e52af7c",
+    "f9f71533de9749b8",
+    "fa6e42379e2d5a0e",
+    "fa9b7a1838167c75",
+    "feab415babe1fb49",
+    "ffad9e84504dc183"
+  ],
+  "rejected_videos": [
+    {
+      "cache_key": "089f33b2c27b8315",
+      "filename": "btc_10s/barbell biceps curl/2fcf73e9-b153-4e78-979b-ed5f0f3b52b5.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.67,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1033,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "24197aec2a1a9a4c",
+      "filename": "btc_10s/barbell biceps curl/dbc6d790-ce92-490a-b6d2-fcd5091f4e49.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.8,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1116,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "3086de86788111f0",
+      "filename": "btc_10s/barbell biceps curl/32edb2b8-4eab-4bb5-848b-3fbf2b8d8fac.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.97,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0926,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "3b013e1e8a983301",
+      "filename": "btc_10s/barbell biceps curl/053483c5-05f0-4196-935d-9215435ea6a7.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.97,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1518,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "405a125eaac2e9fd",
+      "filename": "btc_10s/barbell biceps curl/db9be245-1903-4c86-b9e8-092dfd46e836.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.63,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0856,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "46289286ecaa32be",
+      "filename": "crawl_10s/barbell biceps curl/4764176a-bdcd-4a30-991b-20c9b0d356fc.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 7.01,
+      "valid_pose_ratio": 0.5333,
+      "vel_jitter": 0.2701,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "55b2b4c4509c0e60",
+      "filename": "crawl_10s/barbell biceps curl/f5704177-906d-455b-9ab7-70a2b35c2e0b.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.56,
+      "vel_jitter": 0.2907,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "656f1f86340cff8e",
+      "filename": "btc_10s/barbell biceps curl/0244565c-a9cc-4775-9011-1f62d67dbd4c.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 7.81,
+      "valid_pose_ratio": 0.9402,
+      "vel_jitter": 0.3828,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "6762ab26298c97bf",
+      "filename": "btc_10s/barbell biceps curl/62740200-6feb-41af-8547-6a1bf8e13376.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 5.41,
+      "valid_pose_ratio": 0.679,
+      "vel_jitter": 0.2502,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "8b67f9ef77a593d4",
+      "filename": "btc_10s/barbell biceps curl/91d88e87-6a44-4c72-ad44-55678ffa1af9.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.04,
+      "valid_pose_ratio": 0.3871,
+      "vel_jitter": 0.3495,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "98197db3e08da1e9",
+      "filename": "btc_10s/barbell biceps curl/2fdeb4c9-9368-49e3-b2b1-7b70673a1b47.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.77,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1325,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "b8564de5619781a5",
+      "filename": "btc_10s/barbell biceps curl/83d275bc-35a7-445a-837f-75b8bc0c9c1f.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.94,
+      "valid_pose_ratio": 0.3103,
+      "vel_jitter": 0.2186,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "cb6483c113fdf705",
+      "filename": "btc_10s/barbell biceps curl/1aedc023-1054-4518-bf76-6f87c12e9ca5.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 6.7,
+      "valid_pose_ratio": 0.5347,
+      "vel_jitter": 0.2642,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "e54670cf80dcb587",
+      "filename": "crawl_10s/barbell biceps curl/ecbdf039-311d-4a51-aee8-3ab4b0c78f4e.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1080,
+        1920
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.5583,
+      "vel_jitter": 0.0784,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "e5c8054053f1148c",
+      "filename": "crawl_10s/barbell biceps curl/7fb88f7d-efac-46d0-847b-bc5dec179961.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1080,
+        1920
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.6083,
+      "vel_jitter": 0.1174,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "ec0d1bc7c151ddf6",
+      "filename": "crawl_10s/barbell biceps curl/5d74a7d8-d295-4123-9c8e-7bef99cb6f9a.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1080,
+        1920
+      ],
+      "duration_sec": 10.05,
+      "valid_pose_ratio": 0.6777,
+      "vel_jitter": 0.0917,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "eee5ab7ef936b6aa",
+      "filename": "btc_10s/barbell biceps curl/b1d7ec37-accc-4268-95fb-0a362f45d820.mp4",
+      "folder": "barbell biceps curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.94,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1407,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "07d74e11ef6fafa9",
+      "filename": "btc_10s/bench press/59781328-d888-4882-a691-63ec62a5b44a.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 3.28,
+      "valid_pose_ratio": 0.3902,
+      "vel_jitter": 0.3177,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "0e7d7cf29ac99bc2",
+      "filename": "crawl_10s/bench press/10c4e64c-5089-46c1-8973-d9abaeb4efc3.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 8.01,
+      "valid_pose_ratio": 0.55,
+      "vel_jitter": 0.3403,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "0f036916da5f9a1d",
+      "filename": "btc_10s/bench press/fe9b47a0-c4c3-43e2-be92-01746ba088ce.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.7,
+      "valid_pose_ratio": 0.6154,
+      "vel_jitter": 0.2188,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "1293599dbc16d52d",
+      "filename": "btc_10s/bench press/fffeca37-32df-442d-9381-9fa9690f5768.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.53,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0096,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "18478cb8f692713b",
+      "filename": "btc_10s/bench press/a264a16f-749c-4463-ac6e-2b1d69333188.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 1.92,
+      "valid_pose_ratio": 0.8696,
+      "vel_jitter": 0.1752,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "22cc4be62e60a0b6",
+      "filename": "crawl_10s/bench press/80c36bba-7da6-4549-b54f-4210f598db82.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.6467,
+      "vel_jitter": 0.2242,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "241418109f7c440d",
+      "filename": "btc_10s/bench press/366f9c08-7514-40cb-b619-db716770c9e1.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.57,
+      "valid_pose_ratio": 0.75,
+      "vel_jitter": 0.1565,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "2865b561e08b4a77",
+      "filename": "btc_10s/bench press/c7c330ce-3c46-44e0-82cd-9c339e2985a8.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 1.4,
+      "valid_pose_ratio": 0.3333,
+      "vel_jitter": 0.2004,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "291ffd1ed1661eca",
+      "filename": "btc_10s/bench press/0ff60219-c551-437c-9132-530c06bc6882.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 2.32,
+      "valid_pose_ratio": 0.5172,
+      "vel_jitter": 0.2446,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "2b3ceddf3dd3cc8b",
+      "filename": "btc_10s/bench press/41196bb8-db85-4d6e-a234-341ba72a4ea2.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 3.6,
+      "valid_pose_ratio": 0.4444,
+      "vel_jitter": 0.2739,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "30d790a559274d16",
+      "filename": "btc_10s/bench press/2a564eaf-f614-44c2-ad04-051f0366570e.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 1.8,
+      "valid_pose_ratio": 0.6957,
+      "vel_jitter": 0.4392,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "31d0cf60fe0a50c0",
+      "filename": "btc_10s/bench press/80fb49dc-4db2-4a93-b92f-0664d1679ab1.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.94,
+      "valid_pose_ratio": 0.931,
+      "vel_jitter": 0.1827,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "36b3a89be910e51e",
+      "filename": "btc_10s/bench press/1c8fb846-08b3-48f3-b472-b30ffc9b3b38.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.3,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1149,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "3bd1a7b40f16a678",
+      "filename": "btc_10s/bench press/59add86b-d3d9-4c35-a584-e694d50ed8b8.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.74,
+      "valid_pose_ratio": 0.3171,
+      "vel_jitter": 0.0915,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "3c0e4e49da6a269b",
+      "filename": "btc_10s/bench press/b39da8bf-e316-4c05-8f10-58c3143b4ddf.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.07,
+      "valid_pose_ratio": 0.4194,
+      "vel_jitter": 0.3046,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "40e75a8100016a88",
+      "filename": "btc_10s/bench press/5bc058a5-3ccb-4813-81b0-c9f19475e2b0.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 6.4,
+      "valid_pose_ratio": 0.4125,
+      "vel_jitter": 0.3343,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "4a747c3f9d81e9cd",
+      "filename": "btc_10s/bench press/444f0952-ffde-4b1c-a683-461f18ae5ae8.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.94,
+      "valid_pose_ratio": 0.931,
+      "vel_jitter": 0.1165,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "4ac6b39ae554b5df",
+      "filename": "crawl_10s/bench press/3c8aa7bf-ef64-43a7-8d1b-2b1ca0849c5c.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1080,
+        1920
+      ],
+      "duration_sec": 9.0,
+      "valid_pose_ratio": 0.6889,
+      "vel_jitter": 0.3176,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "4b488542f9f63f4b",
+      "filename": "btc_10s/bench press/e39313a5-6edd-4f1c-9716-f86f3e07ff20.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.34,
+      "valid_pose_ratio": 0.6286,
+      "vel_jitter": 0.4968,
+      "reasons": [
+        "low_pose_ratio",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "5e2b60fba8e5effb",
+      "filename": "btc_10s/bench press/02760d18-a269-4179-8d51-3dcd9dfaca91.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.1,
+      "valid_pose_ratio": 0.3438,
+      "vel_jitter": 0.1509,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "615d44d001a6d494",
+      "filename": "btc_10s/bench press/d9bd416e-04cc-44b2-916c-ba7a08b780ad.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 3.5,
+      "valid_pose_ratio": 0.8868,
+      "vel_jitter": 0.473,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "686be012fd613f2c",
+      "filename": "btc_10s/bench press/83f1eb1b-8185-4e56-8c5e-4998db413c00.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 2.52,
+      "valid_pose_ratio": 0.5938,
+      "vel_jitter": 0.2987,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "6f8cde3fb47acb0d",
+      "filename": "crawl_10s/bench press/8faef8cf-8065-435a-be16-f419631860f3.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 8.01,
+      "valid_pose_ratio": 0.4833,
+      "vel_jitter": 0.2431,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "799cd89ca9daec16",
+      "filename": "btc_10s/bench press/85bfde89-1f89-41f6-a30e-db3360168521.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.17,
+      "valid_pose_ratio": 0.5152,
+      "vel_jitter": 0.2666,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "7ca1baec7d79bd0e",
+      "filename": "btc_10s/bench press/555708c7-b1db-4833-9245-697346b0e26d.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.37,
+      "valid_pose_ratio": 0.5833,
+      "vel_jitter": 0.2179,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "80d14437f93f0dd4",
+      "filename": "btc_10s/bench press/d1c4e91d-9d04-412c-9bb0-9d748001d0bd.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.8,
+      "valid_pose_ratio": 0.8148,
+      "vel_jitter": 0.2417,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "942659dd408f2ef5",
+      "filename": "btc_10s/bench press/b735ce02-dfbb-4028-84c9-9ffb945caee2.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.504,
+      "vel_jitter": 0.2165,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "98092a0a710cd0f9",
+      "filename": "btc_10s/bench press/a1876b71-03a5-456b-a382-2a9f17ec6bed.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.77,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1113,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "9c8d4713990d4afc",
+      "filename": "btc_10s/bench press/d198b21a-cd19-4186-ac45-5c254508b03b.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 4.7,
+      "valid_pose_ratio": 0.8873,
+      "vel_jitter": 0.4036,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "aa30b3677aa54fea",
+      "filename": "btc_10s/bench press/800a0df8-b631-442a-8add-575fa6dad10e.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 3.0,
+      "valid_pose_ratio": 0.6579,
+      "vel_jitter": 0.1576,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "ad70572df5042e1f",
+      "filename": "crawl_10s/bench press/6d8f6dd7-0ba3-469d-a805-d63982e49c48.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.536,
+      "vel_jitter": 0.2352,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "af60472a85936dcd",
+      "filename": "btc_10s/bench press/64380488-393b-4107-9a69-5d130c416cc2.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.07,
+      "valid_pose_ratio": 0.3548,
+      "vel_jitter": 0.355,
+      "reasons": [
+        "low_pose_ratio",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "b104ada0b455be70",
+      "filename": "btc_10s/bench press/e8cc960b-ba61-4346-a5fa-895dd2adb51f.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 1.72,
+      "valid_pose_ratio": 0.3636,
+      "vel_jitter": 0.3843,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "bac560d962bc2597",
+      "filename": "btc_10s/bench press/617312e4-002e-40cc-bde3-5cccfba3f981.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 2.6,
+      "valid_pose_ratio": 0.4545,
+      "vel_jitter": 0.2219,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "d0ebaff7f64baf50",
+      "filename": "crawl_10s/bench press/1aedeab6-f53a-4d21-8354-9c62e0e4c7b5.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.46,
+      "vel_jitter": 0.2885,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "d122b51ae037f56b",
+      "filename": "btc_10s/bench press/63e0b4c5-0c75-40b2-8d29-48e52cb854c1.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 9.0,
+      "valid_pose_ratio": 0.5929,
+      "vel_jitter": 0.2631,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "e40db3649d17a666",
+      "filename": "btc_10s/bench press/8a178581-c265-4859-a711-89d3be4cb079.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 8.67,
+      "valid_pose_ratio": 0.6346,
+      "vel_jitter": 0.1402,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "ebd2a1a202bb375f",
+      "filename": "btc_10s/bench press/c36ca023-22ce-4500-9378-2fdc69e13638.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 2.0,
+      "valid_pose_ratio": 0.28,
+      "vel_jitter": 0.1905,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "ede2ea746c635870",
+      "filename": "btc_10s/bench press/7a792421-3831-4f4e-ad5f-8665b57d103e.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 4.28,
+      "valid_pose_ratio": 0.4259,
+      "vel_jitter": 0.2795,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "fa6e42379e2d5a0e",
+      "filename": "btc_10s/bench press/60f33547-8a7e-4bf3-8c4e-adeacdeed789.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 5.0,
+      "valid_pose_ratio": 0.746,
+      "vel_jitter": 0.3942,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "ffad9e84504dc183",
+      "filename": "btc_10s/bench press/5bffaf89-343a-47da-988f-5f6694c24e61.mp4",
+      "folder": "bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.696,
+      "vel_jitter": 0.2694,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "3c46b9cad52596bc",
+      "filename": "btc_10s/deadlift/125eb09b-4639-4372-a4c4-21c110186bdc.mp4",
+      "folder": "deadlift",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.97,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0376,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "12d5dd44b15fe5f7",
+      "filename": "crawl_10s/decline bench press/d2478070-dbb3-4bfe-84fe-a0f775a858a0.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        224,
+        400
+      ],
+      "duration_sec": 10.02,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0975,
+      "reasons": [
+        "tiny_res"
+      ]
+    },
+    {
+      "cache_key": "1c5cc047e9d6678d",
+      "filename": "crawl_10s/decline bench press/25227b76-fa49-46d3-87c8-2ff0c3a417d7.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        362,
+        640
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.42,
+      "vel_jitter": 0.2332,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "1ee488f214c9eec9",
+      "filename": "crawl_10s/decline bench press/e9ce9382-c4a5-4b67-a66a-b001ba377bbd.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        362,
+        640
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.3333,
+      "vel_jitter": 0.2752,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "24311e72688ab567",
+      "filename": "crawl_10s/decline bench press/7afe2f72-eb54-4f0c-8446-b01b28a09f1d.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        362,
+        640
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.36,
+      "vel_jitter": 0.2361,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "2504dcdcc498f1fa",
+      "filename": "crawl_10s/decline bench press/a4f65285-3420-4fff-92e4-c6e728845288.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        362,
+        640
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.44,
+      "vel_jitter": 0.31,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "2f10140a0734c800",
+      "filename": "crawl_10s/decline bench press/2ddfc01f-0cf5-4486-8896-9ebf84894e18.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.4267,
+      "vel_jitter": 0.2697,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "445b20a9a22b45a5",
+      "filename": "btc_10s/decline bench press/4637ac59-f125-496f-8cd4-d83236eb283a.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.5933,
+      "vel_jitter": 0.1792,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "485a0d9740e1337b",
+      "filename": "btc_10s/decline bench press/26dc8699-a8c0-402c-af6b-7f97ff27ba0c.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.5467,
+      "vel_jitter": 0.1811,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "4bd5c166d8ab12a7",
+      "filename": "btc_10s/decline bench press/aed01a5b-079e-4111-923f-8659e2825dba.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.4067,
+      "vel_jitter": 0.1268,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "4cf70bd79662fd5f",
+      "filename": "crawl_10s/decline bench press/0cb25076-8a95-428e-922a-a408bb45ae0d.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        224,
+        400
+      ],
+      "duration_sec": 10.05,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1103,
+      "reasons": [
+        "tiny_res"
+      ]
+    },
+    {
+      "cache_key": "4eb31644c7b33c7c",
+      "filename": "btc_10s/decline bench press/830296bf-7d27-43f0-be5c-996a14e654d8.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 4.17,
+      "valid_pose_ratio": 0.3492,
+      "vel_jitter": 0.389,
+      "reasons": [
+        "low_pose_ratio",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "698b0f91fb6cddf0",
+      "filename": "btc_10s/decline bench press/f2f2e985-c4e0-496d-a547-06c8fcc41097.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 5.04,
+      "valid_pose_ratio": 0.3553,
+      "vel_jitter": 0.1714,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "6c01d7abb6043819",
+      "filename": "btc_10s/decline bench press/9d3fa5a9-768f-489c-ba5f-800972143aa9.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.3067,
+      "vel_jitter": 0.1909,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "7c25c38b6c876f1d",
+      "filename": "crawl_10s/decline bench press/455c34bf-7844-4b9a-a3ed-aa3cbd1aa916.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        362,
+        640
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.3067,
+      "vel_jitter": 0.3477,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "819f794f911479a7",
+      "filename": "crawl_10s/decline bench press/16c5d52f-087f-4d21-a55f-2f097c8935f2.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.4333,
+      "vel_jitter": 0.1838,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "8282de28f39919bf",
+      "filename": "crawl_10s/decline bench press/c393d1ea-e5cb-413b-b4b3-6235697961da.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        224,
+        400
+      ],
+      "duration_sec": 10.05,
+      "valid_pose_ratio": 0.8333,
+      "vel_jitter": 0.1679,
+      "reasons": [
+        "tiny_res"
+      ]
+    },
+    {
+      "cache_key": "84e73fedadee20c2",
+      "filename": "crawl_10s/decline bench press/10a6039c-552f-4896-95ca-9a7657f62e3b.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.3467,
+      "vel_jitter": 0.1089,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "8699f380411719a4",
+      "filename": "crawl_10s/decline bench press/4eae2bec-41ad-4804-abf9-89d232c2797f.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 10.04,
+      "valid_pose_ratio": 0.4503,
+      "vel_jitter": 0.2911,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "8a74df987b07fd51",
+      "filename": "crawl_10s/decline bench press/05c989f7-9a06-4d8f-b136-62b28cfeca37.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 10.04,
+      "valid_pose_ratio": 0.4106,
+      "vel_jitter": 0.306,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "909e91b73499e454",
+      "filename": "btc_10s/decline bench press/7e0503d8-e5fe-499e-bdd2-dcb6e6d20f2e.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 9.01,
+      "valid_pose_ratio": 0.6889,
+      "vel_jitter": 0.1904,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "94425eece5d04892",
+      "filename": "crawl_10s/decline bench press/7b66b1c7-a8e5-4f6f-aebc-daaf859a9860.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 4.0,
+      "valid_pose_ratio": 0.4667,
+      "vel_jitter": 0.344,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "a10d6dc53e07ec52",
+      "filename": "crawl_10s/decline bench press/fa8d4334-5e62-49ff-8714-2f9dd9cea28e.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 10.04,
+      "valid_pose_ratio": 0.4371,
+      "vel_jitter": 0.2052,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "a9d316deffdc9408",
+      "filename": "crawl_10s/decline bench press/1740ab26-152c-4350-8be5-ba47badc1d54.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        362,
+        640
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.6267,
+      "vel_jitter": 0.319,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "c9601717455c3f03",
+      "filename": "crawl_10s/decline bench press/486f81c0-da54-46a9-9e70-c10afd947015.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        362,
+        640
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.38,
+      "vel_jitter": 0.3499,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "cb6c498f94c34f0f",
+      "filename": "crawl_10s/decline bench press/bad7e792-ae65-4ad3-9331-adf7b886e2fa.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.4533,
+      "vel_jitter": 0.2669,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "cf0fe2c7bdf3667b",
+      "filename": "btc_10s/decline bench press/866cd4c5-6980-425a-bcd6-242196c96950.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 9.01,
+      "valid_pose_ratio": 0.6815,
+      "vel_jitter": 0.3227,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "e3be6434d54ee519",
+      "filename": "crawl_10s/decline bench press/4fd2f33a-73f5-4ea0-99fc-7245f0adca0e.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.9067,
+      "vel_jitter": 0.4235,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "f84134637e52af7c",
+      "filename": "crawl_10s/decline bench press/bbfb9230-6e09-4c50-b6b0-9984a5b7a8ee.mp4",
+      "folder": "decline bench press",
+      "resolution": [
+        854,
+        480
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.52,
+      "vel_jitter": 0.1985,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "09d41391ab525d63",
+      "filename": "crawl_10s/hammer curl/f03dd5c0-7709-4c34-8754-883c0c10e609.mp4",
+      "folder": "hammer curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 8.01,
+      "valid_pose_ratio": 0.4896,
+      "vel_jitter": 0.0376,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "2ded140b43653bc3",
+      "filename": "crawl_10s/hammer curl/38f59d95-aef9-4039-9234-b584e74d80b5.mp4",
+      "folder": "hammer curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.6333,
+      "vel_jitter": 0.173,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "557fcc1faecb79c9",
+      "filename": "crawl_10s/hammer curl/c74e6197-0d8c-44bf-9a04-fee1ad934b80.mp4",
+      "folder": "hammer curl",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.6667,
+      "vel_jitter": 0.2189,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "77f348e819300bd5",
+      "filename": "btc_10s/hammer curl/400945b0-328a-4e8b-a12a-378d84dfd250.mp4",
+      "folder": "hammer curl",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 2.8,
+      "valid_pose_ratio": 0.4524,
+      "vel_jitter": 0.1432,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "b2b1a829c0e93c99",
+      "filename": "btc_10s/hammer curl/9b933537-4210-49d8-9c81-ced8363c91b7.mp4",
+      "folder": "hammer curl",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 4.7,
+      "valid_pose_ratio": 0.4366,
+      "vel_jitter": 0.2233,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "c0dc6e5d41d78484",
+      "filename": "btc_10s/hammer curl/259175bf-391f-43bf-b079-4ca0565ec7f6.mp4",
+      "folder": "hammer curl",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 1.7,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0686,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "a1972a181c0acca2",
+      "filename": "btc_10s/hip thrust/dd062bd2-3964-4689-8c3f-1eeee656b2da.mp4",
+      "folder": "hip thrust",
+      "resolution": [
+        1920,
+        1440
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.5867,
+      "vel_jitter": 0.3366,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "d23195cb6ec1be17",
+      "filename": "btc_10s/hip thrust/f6707a68-7143-4aac-bfbf-18d7a94e43d2.mp4",
+      "folder": "hip thrust",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.6833,
+      "vel_jitter": 0.1452,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "feab415babe1fb49",
+      "filename": "btc_10s/hip thrust/faaea2c0-5600-4b80-aa3d-cd4833f5e413.mp4",
+      "folder": "hip thrust",
+      "resolution": [
+        1920,
+        1440
+      ],
+      "duration_sec": 9.0,
+      "valid_pose_ratio": 0.6741,
+      "vel_jitter": 0.3407,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "028b9beb54d0c715",
+      "filename": "btc_10s/incline bench press/ce5f3586-90f8-49ea-8ffa-347ba06aaeea.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.6,
+      "vel_jitter": 0.1645,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "0b8f0a7010ec242c",
+      "filename": "btc_10s/incline bench press/945113d1-a9c5-4949-855f-44ed99624f62.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.616,
+      "vel_jitter": 0.2697,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "351d72c357bbdf5f",
+      "filename": "btc_10s/incline bench press/9345ef50-92c9-4331-b4cf-20fa1393b60e.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.664,
+      "vel_jitter": 0.3071,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "37b976e0734c6211",
+      "filename": "btc_10s/incline bench press/56c27f1a-12ec-4cc6-8801-db61ef166271.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.632,
+      "vel_jitter": 0.2822,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "3bd68f8409801eed",
+      "filename": "btc_10s/incline bench press/7e778a9d-f135-4627-b589-012202ce3f10.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.53,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1595,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "3ecbc3c18c308015",
+      "filename": "btc_10s/incline bench press/154dcdd2-1b56-4fef-b737-c63976176867.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.77,
+      "valid_pose_ratio": 0.4815,
+      "vel_jitter": 0.2915,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "50559d03c6440f77",
+      "filename": "btc_10s/incline bench press/bbdd2e50-6d01-412a-ad08-a9a09ee9fd3d.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.33,
+      "valid_pose_ratio": 0.9,
+      "vel_jitter": 0.3467,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "556ef326ce29b491",
+      "filename": "btc_10s/incline bench press/ec6ec306-9ed1-416f-af4a-bff4ce9e3eed.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.648,
+      "vel_jitter": 0.2873,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "65f4c0419a47e531",
+      "filename": "btc_10s/incline bench press/9b9cffdf-9c34-4ab4-bc9c-eeaa3472529d.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.616,
+      "vel_jitter": 0.2532,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "83deb17fea4c6a1a",
+      "filename": "btc_10s/incline bench press/8a3fdd57-5d92-4cb9-b9f8-499a2ace4c79.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.37,
+      "valid_pose_ratio": 0.5278,
+      "vel_jitter": 0.3567,
+      "reasons": [
+        "low_pose_ratio",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "9e2c1b59f6e8a5a6",
+      "filename": "btc_10s/incline bench press/7ce7e999-039d-4540-909e-2bd1d8a0de97.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.616,
+      "vel_jitter": 0.2935,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "ad391baf585c0cb8",
+      "filename": "btc_10s/incline bench press/6b5d20ed-6780-4790-a758-8a7eaec5b2a6.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.528,
+      "vel_jitter": 0.2053,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "c546093a8cf245fd",
+      "filename": "btc_10s/incline bench press/fdd0d58d-a5b4-4084-8281-090316461369.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.74,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.2353,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "df0601badbc9d687",
+      "filename": "btc_10s/incline bench press/95500d5b-b54b-4082-958a-1022171bd273.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.17,
+      "valid_pose_ratio": 0.3636,
+      "vel_jitter": 0.3725,
+      "reasons": [
+        "low_pose_ratio",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "e0e6feebd6eb71ce",
+      "filename": "btc_10s/incline bench press/9c325b23-a562-4d7e-80c0-574bf0b33f1d.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.6467,
+      "vel_jitter": 0.1629,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "e96b590da8c28a76",
+      "filename": "btc_10s/incline bench press/e17b506b-ba91-4556-8473-f0ae1012d26b.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.5,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.2134,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "e99221ffce6672dc",
+      "filename": "btc_10s/incline bench press/7a2b6c40-4123-4d13-966f-807cf91c3bfa.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.68,
+      "vel_jitter": 0.2984,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "eb3ba60c9ec1f3c1",
+      "filename": "btc_10s/incline bench press/712c0146-62cb-4ec1-ab0c-db67556cbe29.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 9.0,
+      "valid_pose_ratio": 0.6106,
+      "vel_jitter": 0.2823,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "eb6be6f6aebefc52",
+      "filename": "btc_10s/incline bench press/e54f8974-fee1-4640-8816-479c9247357f.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.64,
+      "vel_jitter": 0.2369,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "eccb9e74bc067904",
+      "filename": "btc_10s/incline bench press/b32ed18d-069e-4fde-92c9-a6ec1d941153.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.33,
+      "valid_pose_ratio": 0.7,
+      "vel_jitter": 0.3873,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "eed6afb1002ec8df",
+      "filename": "btc_10s/incline bench press/24d51601-630f-4d75-9380-703c9be0b63b.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.64,
+      "vel_jitter": 0.2371,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "efab399361ab312d",
+      "filename": "btc_10s/incline bench press/3e2665ad-4df6-4290-b283-3b9c365981e9.mp4",
+      "folder": "incline bench press",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.688,
+      "vel_jitter": 0.2937,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "201f7b81d64c6b6a",
+      "filename": "crawl_10s/lat pulldown/1b55919d-3b18-4cf3-8571-c3e47c42788f.mp4",
+      "folder": "lat pulldown",
+      "resolution": [
+        3840,
+        2026
+      ],
+      "duration_sec": 13.39,
+      "valid_pose_ratio": 0.6832,
+      "vel_jitter": 0.3082,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "409dbece0edd97ba",
+      "filename": "btc_10s/lat pulldown/9333f933-3976-4759-a11a-bd01d13d46c3.mp4",
+      "folder": "lat pulldown",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 3.29,
+      "valid_pose_ratio": 0.65,
+      "vel_jitter": 0.2076,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "4fa5e4051bd525ea",
+      "filename": "btc_10s/lat pulldown/4f14f958-4f11-4d0c-943c-c5ce1d1d290a.mp4",
+      "folder": "lat pulldown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 5.34,
+      "valid_pose_ratio": 0.65,
+      "vel_jitter": 0.2344,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "56bf479335f211c6",
+      "filename": "btc_10s/lat pulldown/9c4fe65c-fd22-4572-aae0-f043250d7785.mp4",
+      "folder": "lat pulldown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.04,
+      "valid_pose_ratio": 0.871,
+      "vel_jitter": 0.3807,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "c170c39eb2241ad7",
+      "filename": "crawl_10s/lat pulldown/a5f2628a-43b2-45fb-b6df-83511af0bf74.mp4",
+      "folder": "lat pulldown",
+      "resolution": [
+        568,
+        320
+      ],
+      "duration_sec": 7.27,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1199,
+      "reasons": [
+        "tiny_res"
+      ]
+    },
+    {
+      "cache_key": "c4bb0144fae51aa2",
+      "filename": "btc_10s/lat pulldown/4d31fc83-c087-44a4-abe1-02338145515a.mp4",
+      "folder": "lat pulldown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.27,
+      "valid_pose_ratio": 0.5789,
+      "vel_jitter": 0.1112,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "f9f71533de9749b8",
+      "filename": "btc_10s/lat pulldown/62113f5e-1336-478f-958e-e7f3f84908a0.mp4",
+      "folder": "lat pulldown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 3.44,
+      "valid_pose_ratio": 0.5192,
+      "vel_jitter": 0.2414,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "fa9b7a1838167c75",
+      "filename": "btc_10s/lat pulldown/2469676c-3783-4e33-a2be-e658a4f20f5f.mp4",
+      "folder": "lat pulldown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 4.37,
+      "valid_pose_ratio": 0.6515,
+      "vel_jitter": 0.3264,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "a291c310780cbce2",
+      "filename": "btc_10s/leg extension/9636f752-0ae7-417d-8d9e-c345298fb8ea.mp4",
+      "folder": "leg extension",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 7.13,
+      "valid_pose_ratio": 0.5233,
+      "vel_jitter": 0.2447,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "075d899d154deb06",
+      "filename": "crawl_10s/leg raises/eb4f06a0-c882-4bd8-98df-4b5211dc23bc.mp4",
+      "folder": "leg raises",
+      "resolution": [
+        720,
+        1280
+      ],
+      "duration_sec": 10.03,
+      "valid_pose_ratio": 0.6556,
+      "vel_jitter": 0.3055,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "220a7645de6f3a2d",
+      "filename": "btc_10s/leg raises/6e796cc2-be3c-4baa-af44-9de9cfd54acb.mp4",
+      "folder": "leg raises",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 8.84,
+      "valid_pose_ratio": 0.5283,
+      "vel_jitter": 0.2459,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "27b4e824a7387140",
+      "filename": "crawl_10s/leg raises/cbf43f19-0555-462d-bd39-bcd43dd3e7f6.mp4",
+      "folder": "leg raises",
+      "resolution": [
+        202,
+        360
+      ],
+      "duration_sec": 9.0,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0984,
+      "reasons": [
+        "tiny_res"
+      ]
+    },
+    {
+      "cache_key": "47f9ea3f3e751bea",
+      "filename": "crawl_10s/leg raises/cea9194c-91e7-4f9b-b2cf-5baafeb635f4.mp4",
+      "folder": "leg raises",
+      "resolution": [
+        202,
+        360
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.102,
+      "reasons": [
+        "tiny_res"
+      ]
+    },
+    {
+      "cache_key": "ee1171d912163c2e",
+      "filename": "crawl_10s/leg raises/0a81c72b-cd1d-4b69-8eec-f285eaa6b76d.mp4",
+      "folder": "leg raises",
+      "resolution": [
+        720,
+        1280
+      ],
+      "duration_sec": 9.03,
+      "valid_pose_ratio": 0.6838,
+      "vel_jitter": 0.3088,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "2d048ac79081a33d",
+      "filename": "btc_10s/pull up/94932366-ea0f-4aef-b0bd-204d68adce38.mp4",
+      "folder": "pull up",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 3.13,
+      "valid_pose_ratio": 0.8421,
+      "vel_jitter": 0.3862,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "44c440a394befefc",
+      "filename": "btc_10s/pull up/0e54b702-c62b-4015-bc73-5821d53ad4e1.mp4",
+      "folder": "pull up",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 1.92,
+      "valid_pose_ratio": 0.8696,
+      "vel_jitter": 0.4868,
+      "reasons": [
+        "too_short",
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "5d0c30b27f57d1ff",
+      "filename": "btc_10s/pull up/1e9f9e12-99d5-4bbf-a3cb-d6379e44203f.mp4",
+      "folder": "pull up",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 3.0,
+      "valid_pose_ratio": 0.7778,
+      "vel_jitter": 0.3811,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "5e31fed81895a861",
+      "filename": "btc_10s/pull up/3477f402-e7a5-4719-8d50-30ccff898239.mp4",
+      "folder": "pull up",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 4.84,
+      "valid_pose_ratio": 0.7945,
+      "vel_jitter": 0.4419,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "c20462d1c6461b5b",
+      "filename": "btc_10s/pull up/30f96dea-a1cd-4a36-97aa-afc6288904d6.mp4",
+      "folder": "pull up",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 2.7,
+      "valid_pose_ratio": 0.7073,
+      "vel_jitter": 0.4055,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "e712114067c61ec3",
+      "filename": "btc_10s/pull up/21c618ba-6225-4aa6-9611-7cd532cbc87d.mp4",
+      "folder": "pull up",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 3.1,
+      "valid_pose_ratio": 0.8298,
+      "vel_jitter": 0.3741,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "2361b457d4465264",
+      "filename": "btc_10s/push-up/17fce5a0-a9a1-400b-b6bb-a3f7b93df269.mp4",
+      "folder": "push-up",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 5.01,
+      "valid_pose_ratio": 0.96,
+      "vel_jitter": 0.3574,
+      "reasons": [
+        "high_jitter"
+      ]
+    },
+    {
+      "cache_key": "ea54d8f9fd07c5fe",
+      "filename": "btc_10s/push-up/acbfa8df-b75a-488f-8d86-8fbb626961ea.mp4",
+      "folder": "push-up",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.6867,
+      "vel_jitter": 0.2059,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "0fcabb39153eb8ce",
+      "filename": "btc_10s/romanian deadlift/e852f918-2e6b-4639-b783-243286e55352.mp4",
+      "folder": "romanian deadlift",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.7,
+      "vel_jitter": 0.2986,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "4924d6bf42628b9b",
+      "filename": "btc_10s/romanian deadlift/ffa35205-8119-4c03-95b7-b62240d7bfe9.mp4",
+      "folder": "romanian deadlift",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.3167,
+      "vel_jitter": 0.1787,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "76333d484203253c",
+      "filename": "btc_10s/romanian deadlift/151cbb7b-ed71-469e-9a83-e91ca1bb72b0.mp4",
+      "folder": "romanian deadlift",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.05,
+      "valid_pose_ratio": 0.5785,
+      "vel_jitter": 0.1454,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "8fb278b250adaa17",
+      "filename": "btc_10s/romanian deadlift/08eab2e2-d5b9-4535-9aca-f7225d1d2267.mp4",
+      "folder": "romanian deadlift",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.05,
+      "valid_pose_ratio": 0.438,
+      "vel_jitter": 0.1827,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "a5d0bb399b4dd0ea",
+      "filename": "btc_10s/romanian deadlift/fb69ea06-4d64-4793-8bac-212e379f66b9.mp4",
+      "folder": "romanian deadlift",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 8.01,
+      "valid_pose_ratio": 0.5417,
+      "vel_jitter": 0.1446,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "adc3de72f45914ec",
+      "filename": "crawl_10s/shoulder press/17496a37-c1f7-4105-9c07-e7cfbca06106.mp4",
+      "folder": "shoulder press",
+      "resolution": [
+        480,
+        268
+      ],
+      "duration_sec": 9.01,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1058,
+      "reasons": [
+        "tiny_res"
+      ]
+    },
+    {
+      "cache_key": "ea18f107e78d700a",
+      "filename": "crawl_10s/shoulder press/6397dc79-5ba3-4244-a426-c24d6e7cfeb0.mp4",
+      "folder": "shoulder press",
+      "resolution": [
+        480,
+        268
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.047,
+      "reasons": [
+        "tiny_res"
+      ]
+    },
+    {
+      "cache_key": "b53c39ed0e15979a",
+      "filename": "btc_10s/squat/de916dc5-bd95-4bcf-8789-29dc977a5374.mp4",
+      "folder": "squat",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 1.96,
+      "valid_pose_ratio": 0.9167,
+      "vel_jitter": 0.2844,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "dddf710dfa411420",
+      "filename": "crawl_10s/squat/8bd85f6b-1ab8-4b99-98fd-c5cde884674b.mp4",
+      "folder": "squat",
+      "resolution": [
+        640,
+        360
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.5067,
+      "vel_jitter": 0.1658,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "7e44353bb46792c2",
+      "filename": "crawl_10s/t bar row/78d218cf-b923-4dbb-b739-f7e92cf0b1eb.mp4",
+      "folder": "t bar row",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.6333,
+      "vel_jitter": 0.211,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "049fec95483cd7ce",
+      "filename": "btc_10s/tricep dips/b274a21f-7331-41e4-bcf6-a1fc9dc701a4.mp4",
+      "folder": "tricep dips",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 6.37,
+      "valid_pose_ratio": 0.4583,
+      "vel_jitter": 0.2477,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "a04d52b3d7d7bdcb",
+      "filename": "btc_10s/tricep dips/a94696ea-986f-4428-bda2-1aa894776024.mp4",
+      "folder": "tricep dips",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 10.01,
+      "valid_pose_ratio": 0.5467,
+      "vel_jitter": 0.2562,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "d88ad45062350c88",
+      "filename": "btc_10s/tricep dips/5c92ba4b-66cd-42a5-aa03-8782fd53bf10.mp4",
+      "folder": "tricep dips",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 9.01,
+      "valid_pose_ratio": 0.5926,
+      "vel_jitter": 0.3185,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "010da72cf114bf81",
+      "filename": "btc_10s/tricep pushdown/32c03ab2-81dc-4035-a17b-fea1decce273.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.0,
+      "valid_pose_ratio": 0.6667,
+      "vel_jitter": 0.2293,
+      "reasons": [
+        "too_short",
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "3a6b233b0fa5b307",
+      "filename": "btc_10s/tricep pushdown/a9d4310d-92df-49d3-b0a9-dbb025e05e54.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 2.9,
+      "valid_pose_ratio": 0.2955,
+      "vel_jitter": 0.0739,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "3b1929c50d1ae37a",
+      "filename": "btc_10s/tricep pushdown/4e9fdacb-f4fa-476b-82e3-712f5cae7766.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.37,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.2579,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "60d5a530092ece31",
+      "filename": "btc_10s/tricep pushdown/01bc7752-0735-42d5-b165-276c5ab78982.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.97,
+      "valid_pose_ratio": 0.8,
+      "vel_jitter": 0.1062,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "71b22ec92b91b902",
+      "filename": "btc_10s/tricep pushdown/5f5bed4a-01bf-4cb0-aaa8-e8a104a2e262.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.87,
+      "valid_pose_ratio": 0.8571,
+      "vel_jitter": 0.202,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "80918cac2d2c2262",
+      "filename": "btc_10s/tricep pushdown/2b7c07ca-1be3-4da4-81bc-b562038ad327.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.9,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0742,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "844d73ef6e1998d3",
+      "filename": "crawl_10s/tricep pushdown/ac36b056-746d-4290-9254-a220772332d3.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        3840,
+        2160
+      ],
+      "duration_sec": 8.0,
+      "valid_pose_ratio": 0.69,
+      "vel_jitter": 0.1888,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "85440ea80906eac8",
+      "filename": "btc_10s/tricep pushdown/05ddbbda-488a-4dba-96a4-19754a94cea6.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1280,
+        720
+      ],
+      "duration_sec": 10.0,
+      "valid_pose_ratio": 0.6067,
+      "vel_jitter": 0.2023,
+      "reasons": [
+        "low_pose_ratio"
+      ]
+    },
+    {
+      "cache_key": "885d254a9c064492",
+      "filename": "btc_10s/tricep pushdown/c473d86f-620b-42ea-becc-c7d8e208b846.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.67,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.0676,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "afa36b9aa3b618c1",
+      "filename": "btc_10s/tricep pushdown/aa046c60-66b8-4b44-996b-a51f314d5b2b.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.84,
+      "valid_pose_ratio": 1.0,
+      "vel_jitter": 0.1888,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "b94f68ffb6094830",
+      "filename": "btc_10s/tricep pushdown/df7f5df9-8304-4e70-a9bf-2934e1f77188.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.9,
+      "valid_pose_ratio": 0.7586,
+      "vel_jitter": 0.1709,
+      "reasons": [
+        "too_short"
+      ]
+    },
+    {
+      "cache_key": "ea155f087d5e76cd",
+      "filename": "btc_10s/tricep pushdown/7117109e-d935-469a-a316-3a4bd3c455af.mp4",
+      "folder": "tricep pushdown",
+      "resolution": [
+        1920,
+        1080
+      ],
+      "duration_sec": 1.74,
+      "valid_pose_ratio": 0.9231,
+      "vel_jitter": 0.0815,
+      "reasons": [
+        "too_short"
+      ]
+    }
+  ],
+  "horizontal_clean_keys": [
+    "00491f8f25f222d9",
+    "009bc548f50ecb7c",
+    "03eb55469d631826",
+    "050443ca75d3cc45",
+    "0527e6a1fafc251a",
+    "057ab451aedefba5",
+    "06106f92e9d3bc5c",
+    "061adfbe88c76e8c",
+    "0642966bef6a1852",
+    "0654d4e9c578a194",
+    "06a97474b45b38c0",
+    "072454b5fac68bb0",
+    "0739228ba4075b1f",
+    "0824cd56aa13cc59",
+    "0837b3e5b208b75e",
+    "0849d2fc4aa8ac0b",
+    "0aa3ee477104d090",
+    "0c2405166db67783",
+    "0c31f39389129c56",
+    "0d143891e516a6c4",
+    "0e4a3d9afc1fd0de",
+    "0e61464ecd033335",
+    "0efc5792670cd6c8",
+    "0f49f7e7f41ea8de",
+    "0fb415a3d58c4d3a",
+    "1060abdf4376b1f0",
+    "112fb7aa63550e97",
+    "127cb0e6dcf645dc",
+    "12a98a51e83289ba",
+    "12b8c0d76d3d4232",
+    "12c27ff40d1bfa54",
+    "12c74d260b32ebf0",
+    "12ec2c7cbb306c68",
+    "131b2c17b3b8822a",
+    "136e681ef61f6bb5",
+    "13c6048815778ef6",
+    "149a462be123ecbb",
+    "14be7c5bfd30cc06",
+    "16ee673492f420dc",
+    "173507c93dea50eb",
+    "175d3e91c6581bda",
+    "17b8b60df6e2da55",
+    "18cc6c6420792f43",
+    "1943c79461d1abbf",
+    "1943f25661a6ec14",
+    "19887fd40275d071",
+    "199079823ca13c7b",
+    "1ac31c8a8a48315f",
+    "1ae6e83c53a3607e",
+    "1b01e835a86bdb04",
+    "1bfd55872f1f89c4",
+    "1d005381dff42be2",
+    "1dfd7375a53da21c",
+    "1f0e5805a21b369b",
+    "1ff202fb3eb6b10d",
+    "214927a28fd37666",
+    "22efc7c505c23732",
+    "2368ac7c469f6de4",
+    "242a7c81f3e3bc45",
+    "256701635167ee5f",
+    "2588dcd0aeb9517f",
+    "25b3f25d0b54dc87",
+    "2603c4cfdd4b014f",
+    "269e99133a482eb7",
+    "279344d9c3bb23a3",
+    "27d9163ac7320621",
+    "287043841291a503",
+    "295f445369bcf12f",
+    "298e8eda44aba440",
+    "29cfe4e3ffe45a35",
+    "29f63d12989618cc",
+    "2ab9b2a44313c36e",
+    "2bc56b5d87f59dac",
+    "2c33c6c70c580545",
+    "2c35ee21689fd24e",
+    "2c407f9e1c25a120",
+    "2d294355626254f2",
+    "2d4480cd12826745",
+    "2da9b688f25f52ee",
+    "2e0235ba768a496c",
+    "2e0d83e3527e617f",
+    "2e17a07a2da3212c",
+    "2eeca717d9eb9b18",
+    "2f0811233844eb04",
+    "2f67f2586d820214",
+    "2f9332bd9f2817a8",
+    "2fcc77777d245214",
+    "311e649c07cb5f76",
+    "31bb9c6450baa555",
+    "3207435c2bfe026c",
+    "32523b95544a8656",
+    "3294afa9ec05b016",
+    "3297ccc69fd8e002",
+    "330c63508b3eafca",
+    "333a8db10653dd8c",
+    "339d720f3dcb5d11",
+    "3468035e1a3fdbee",
+    "349a262fb1baa332",
+    "3516a6340bb75bf8",
+    "355d0a65e9228b27",
+    "35f7e5b498c9474e",
+    "381c4c706faa8325",
+    "382ae2446d52d6ec",
+    "3842e52880d2964b",
+    "38fa94b2c9a507a1",
+    "39da2a882af22a5e",
+    "3a8600188877b39f",
+    "3a920de2b41020b2",
+    "3b16024252ef15d0",
+    "3b945aa94e198fec",
+    "3ba8f40d31f86a4e",
+    "3d3795e251a687e4",
+    "3d5b96749b4a92ce",
+    "3e02dd0022bd0d97",
+    "3ed82667df70ad9f",
+    "3f729f64331b77ee",
+    "3ff55a777e527706",
+    "409a819b392b073a",
+    "4198311665aa1326",
+    "4319a349ebc59edf",
+    "435d672150dbd352",
+    "43ccf19f4bed8697",
+    "4404bb9b68940a9c",
+    "442e3a3e145d851a",
+    "44414bea602d2fca",
+    "4487ebdcfcffe0cd",
+    "44bd5bbbdd0ba9bf",
+    "45a47c814a20aac4",
+    "465b56dd57192fa6",
+    "466f9f9264e1a91a",
+    "46775f1ad01703d4",
+    "46ea91321570a56d",
+    "47b40c50df75daeb",
+    "47d3272e1287523d",
+    "48e9f24de558fd4a",
+    "4912683cca574fcd",
+    "495b0920efc8cb48",
+    "4a3de54a1349faaf",
+    "4a9aae3e9eee7eb6",
+    "4aa076e344dec4ee",
+    "4b1cdb9fccc4cc96",
+    "4b21f4b44e310e65",
+    "4b6c685dbaa130cd",
+    "4bbb9e7459224d02",
+    "4bd45ed34e89dde3",
+    "4c060628f0fd45ea",
+    "4c3659438ce6bb22",
+    "4c3eeb3b50d64014",
+    "4cdb2d69fa0cc427",
+    "4d2d718eb352a121",
+    "4e4a18c950903f7e",
+    "4f41875b49700bbe",
+    "4f4778a111ef2b48",
+    "4f82f27baddff879",
+    "4fbafe18d3a5e472",
+    "5011b0961d521fed",
+    "505482b45772142b",
+    "505d0a4bbfd46db0",
+    "507e4a07ee6b064a",
+    "50ab44d49559cfa2",
+    "50bc0e6fa566e583",
+    "50ef5282a9fde7a1",
+    "5181e102e49f0746",
+    "524875654e1095d6",
+    "5301671ef88a82bb",
+    "53f12af1d8245204",
+    "53f1702cd2bedf9f",
+    "5418146889ce7c87",
+    "548263c2a4bca71d",
+    "548faf6874b851ce",
+    "5503f030e96c1b7c",
+    "56038bbd307a55b2",
+    "5660314cc64d9143",
+    "56f9f67001f9c840",
+    "5763086e750b612d",
+    "57b4840041ec2bf6",
+    "5957926bf13ce5fb",
+    "5995918080eaa76f",
+    "59d7ad60e6f69b23",
+    "5bf031579d80ef35",
+    "5d40f527827f0859",
+    "5d4154effbaa1b8e",
+    "5e872eef056cc02d",
+    "5f1d4a988280f0cc",
+    "5fa1393a48996b7e",
+    "6023dcc3f2444d52",
+    "602f4372b05ccb00",
+    "6039f653bc6676fe",
+    "60a2e86603c9960d",
+    "60bbe1ede63daf73",
+    "61213ff3d5b8e065",
+    "61d469d55de367b5",
+    "621437b8c6fc770e",
+    "629bf0815e266dfa",
+    "62ab54696d1d0fbc",
+    "62dee3125b30e05f",
+    "631621d7dcb84e55",
+    "637123755c78919c",
+    "6471789da1552f32",
+    "64a2b542592e8378",
+    "64d5243be3bdd2d1",
+    "64f48ba0aa0a9997",
+    "653e00ce01327262",
+    "6580448831e33493",
+    "65ed80ef93409b38",
+    "6623ad5879afb4e2",
+    "665232bc89d4e7d9",
+    "6665f414533758a9",
+    "6670c2b9c33dea0c",
+    "66a6818312362edc",
+    "6726d2ddd5d5b20a",
+    "6864250facecf29d",
+    "6871a36446e9e810",
+    "68a0169cf5eeeab3",
+    "68a619dc93e66b6c",
+    "68b60fe581ac93ec",
+    "68c728739a7c913a",
+    "698e67d7959530bc",
+    "6b2aebf0a11cf4bf",
+    "6b58cbbbfd6e3778",
+    "6bb994091d7e32c8",
+    "6ca558f9ed59ec84",
+    "6ccea14a2fa26028",
+    "6cfa1c2f93cf397e",
+    "6d6fd8ca76a6c40d",
+    "6edec77280842553",
+    "7004561e7b5c2553",
+    "703fd33fb3dc693c",
+    "710047d4e4005e93",
+    "723a973da94026b3",
+    "7295310345e7864d",
+    "72afcc3c1bef45fe",
+    "733ba19e4d9af6ee",
+    "73936513d458d2be",
+    "74680642683b407c",
+    "74b42317362b4d44",
+    "74b929b40058fa3c",
+    "74dfe31ee3dba792",
+    "76a7e6ba0708fed5",
+    "76ef87cb51ca9fa3",
+    "77038df58cefc80f",
+    "7737eb6c11582f8a",
+    "7741781a20625f75",
+    "78ffcd1f39492d90",
+    "799d2ed50ca529f6",
+    "79acae0a21ad5778",
+    "7a03b0bab8eca5bb",
+    "7af50f0938483b1d",
+    "7b196e88364ef6a0",
+    "7be1dc57565df48f",
+    "7e185fc1e0f6758f",
+    "8216a3d8b02a40c1",
+    "8256267ab038079f",
+    "826ae1e37f02dab0",
+    "829b5ad9ed37606f",
+    "82eb5f24d36b26be",
+    "83c5cdc0fcf2f2ae",
+    "84b1483f104c9cc0",
+    "850f63275d3846df",
+    "862712a736d45a8b",
+    "863d6ca36616587e",
+    "86a0651a174e18c4",
+    "8753a9baec702105",
+    "8853c1fee1c67cc0",
+    "88ef8d516198076a",
+    "899d5ed6fdd6d0c5",
+    "8a00ccdbf1ead0f5",
+    "8a7fd489dbdcd546",
+    "8b7831b996fc4ee0",
+    "8b930c9eb007ae3f",
+    "8ce60ede5456fc55",
+    "8d0903f04b38f5b4",
+    "8d9763a1a4fa3a84",
+    "8f99bea659eb743c",
+    "9063d02343fbab95",
+    "91b259f3476731bb",
+    "91d20bba276684a4",
+    "92858b0a130eef05",
+    "92ae7f0b02e269f1",
+    "942c5ec1b15282b6",
+    "945767d0caaf117b",
+    "9512bb6506522386",
+    "952591356180a906",
+    "954567c65b299712",
+    "959cededf7f0f685",
+    "9759bb5ade457a36",
+    "97819f278a601547",
+    "97ab94c40bee6e64",
+    "97eb3568a3a1e4bf",
+    "988b6f40347991b7",
+    "989e9b4d822f5c09",
+    "98e8c1f3b71a0e2b",
+    "992a2f377e5c5f28",
+    "992b8b0a44d17fe1",
+    "99483d8e1af7f8b4",
+    "99892dedc9a5ace1",
+    "99924b99b3b8d43e",
+    "9995db76d02c2f1f",
+    "99eb546d1b241cca",
+    "9a12b67860e91297",
+    "9a4a8d1de1ffd8a5",
+    "9a9fff29dee8d911",
+    "9b365cc09af82d0a",
+    "9c49820384f68e37",
+    "9cacd889b2ebf959",
+    "9d5c76b03b61416a",
+    "9d5fbc8a221b6511",
+    "9f012a776ec1e650",
+    "9f44c6ddf2d27ca2",
+    "a03292ffc6861614",
+    "a04b17746d81762a",
+    "a0ed29a939c3687d",
+    "a0faacc1fd284778",
+    "a1a8dc2735469cdd",
+    "a2a31144766e188b",
+    "a33159339ea39946",
+    "a3341ed0f02cc8c3",
+    "a3e7ccc20d8058db",
+    "a41b0f29b00d6b9e",
+    "a4ff6a5e7e2cabfd",
+    "a537e92530209aca",
+    "a5de16dac40ac15e",
+    "a5f465b93684d574",
+    "a632b46b2cdfa04c",
+    "a7b9bedd9d7b00a7",
+    "a7bdce65a25b936e",
+    "a9560acb174ffccb",
+    "a9be9d0db0d23c97",
+    "aad86d4421a55f6a",
+    "abf24492fc742d7f",
+    "ac6d6cf34353b2f8",
+    "ac9d4204b3ece29f",
+    "ad5ec2d9c23a67c1",
+    "adebb32a6a4a7762",
+    "ae943273c1c7d110",
+    "aed79f7225a434cd",
+    "aeeaf4e3a0a4bdbc",
+    "af7e6d1049272ce8",
+    "afd8e4a23707f452",
+    "afdc5862e5d52860",
+    "aff12eb4ab6fd799",
+    "b08508e88dd5a7d9",
+    "b0d60eef8e0be5e5",
+    "b105e2bf63bcff22",
+    "b13ff63fe31f83a9",
+    "b145a2f9a1e138fe",
+    "b16732a254591bb8",
+    "b1b3c7df3a6be4b6",
+    "b233e4c702ba65da",
+    "b368cc567ec46681",
+    "b3bb24546fbe0250",
+    "b49cb0b63b3232af",
+    "b525db95a08d3f6e",
+    "b547fcff1486b28a",
+    "b55d7275b7acb04b",
+    "b565ff8e190e82e8",
+    "b5ac0b6e0fef4e7a",
+    "b5d6894d600c8e0c",
+    "b5df957e81152612",
+    "b6138282ee92a0f3",
+    "b64a6af20d054caa",
+    "b656fe0e4f01927f",
+    "b708e882bb4a7244",
+    "b8dfa44518ef12c3",
+    "b93dab90fc9ce10c",
+    "ba43cfcfff218233",
+    "ba98bad08830c6cd",
+    "babbc9b44baa8001",
+    "bb166ccecc281987",
+    "bb8128f95556332c",
+    "bce3584b394e7a9e",
+    "bd1a32f34426368c",
+    "bfde177e9c13262e",
+    "c0c76f2f4f3a1f66",
+    "c133a9f582526ffd",
+    "c139288344254d34",
+    "c1a0935079d989fb",
+    "c1e30a3659c15678",
+    "c2691eba290ef079",
+    "c2e36e16bb9c67cc",
+    "c32a6860451bb5f6",
+    "c46f7226d7807bf7",
+    "c547a6ac8c366447",
+    "c576f359c6269e79",
+    "c5850dfafdd506ea",
+    "c614b64703898c62",
+    "c6245a95a2d19d39",
+    "c75148d6346e0877",
+    "c77025fab54eba5c",
+    "c8001b76065e237b",
+    "c8c6034ccb63a65e",
+    "c8e9eefdc41fb321",
+    "c8eff6311693c64f",
+    "c8f7e2eadb574723",
+    "c9edcb218fc50962",
+    "ca475356286234e6",
+    "ca475de4b3c8063d",
+    "ca544a4ef9a2294f",
+    "ca7ac4ec9517c255",
+    "cacdffc622b3191d",
+    "cb6f811038cc7f6a",
+    "cc06cd7a63e9de9d",
+    "cc182f6ff2183451",
+    "cccfd51434db96b0",
+    "ccd868e39ae5fda1",
+    "cda5556dedda71b4",
+    "cde5e28994fe31ed",
+    "ce41df03f4078cb9",
+    "ce43a6e51b8a4393",
+    "ce856e0e2371e78f",
+    "cea441549736994c",
+    "ceecac2accf9e5be",
+    "d067e07360ad18f1",
+    "d09f756a27faea47",
+    "d19d74a66afc7e71",
+    "d1b612620580e816",
+    "d256528d124bfbcb",
+    "d27ce87cd7cb5a56",
+    "d281cece10aace4e",
+    "d301cdf48fa1ee4f",
+    "d3450d9daf24b3e0",
+    "d364c48cfe2045e4",
+    "d3c2a9120a543ce4",
+    "d5a068a2cc8a67a8",
+    "d6a1fd4cb83c01bf",
+    "d6ecf07637e02b97",
+    "d7bb44bc1bf0e53d",
+    "d86595a855820ed3",
+    "d94aaebea038aa12",
+    "d95dc57a5981397b",
+    "da9c729cd4c376e0",
+    "db3a9abed911fdda",
+    "dc16643662a4c3e4",
+    "ddb1debbbc757594",
+    "de4e1a50902d5087",
+    "de6fc47b66f9bac1",
+    "de9d37c62972b1c4",
+    "df03077e8ad13227",
+    "df6cc37f750238de",
+    "e05963de6bde64c7",
+    "e09d828f34905b57",
+    "e0ba9e514fbf3104",
+    "e1959aa16c5d981d",
+    "e1b12aa332fb452e",
+    "e308eb2396eb5f47",
+    "e390dfddd1f104d2",
+    "e4539dd6528d9313",
+    "e525bee629b66d96",
+    "e649557fe0d01cef",
+    "e6807cb8c0e59ec3",
+    "e6920335243c568b",
+    "e6959e83382a4a0a",
+    "e7f79a1cf2d12c08",
+    "e7fe0a047d9ef55d",
+    "e9540a734c1c553e",
+    "eb91c79e2847d74e",
+    "ebc25a14947fc312",
+    "ecc255b10dc25421",
+    "ed209cdb5b49c40c",
+    "ed2615ec5f194219",
+    "ee26b07a75679e64",
+    "f03512fc96eb28f3",
+    "f0ee2e488959dc66",
+    "f11b8243ccd5d0b7",
+    "f1d18509402831d2",
+    "f26704096b318dc7",
+    "f267c7231aeb683d",
+    "f2d01ef11db7349f",
+    "f35441dcbc64ec7d",
+    "f3af53c568a85168",
+    "f3b3b3f813fb5c28",
+    "f41f6996396e611a",
+    "f4ab6c18640812d7",
+    "f4c0458a42350736",
+    "f4d616c27ba342a1",
+    "f4f05fe1859913df",
+    "f50cc9cd763332d6",
+    "f526d4051b476d57",
+    "f5441a2c7d57f8c1",
+    "f5ccd5ff9afbeb06",
+    "f5d1d9b0efb37c6d",
+    "f6948291049cf932",
+    "f7ee46ca056632f7",
+    "f7f77d0d94b2e538",
+    "f85ea301b9fed925",
+    "f95af126aa910118",
+    "f9fc89de1d37688d",
+    "fac3a662696430f8",
+    "fb0f08c161b5f33c",
+    "fb6e971d58601470",
+    "fbe2c45ae51f3d09",
+    "fc047519819de3ed",
+    "fd4f62454a6f1605",
+    "fdc769e8923e554d",
+    "fde655d636664122",
+    "ffcf2d7fa336bc67"
+  ]
+}

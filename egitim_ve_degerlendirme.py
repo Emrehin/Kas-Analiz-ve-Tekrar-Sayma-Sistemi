@@ -1383,6 +1383,7 @@ def plot_epoch_curves(
     )
     fig.tight_layout(rect=[0, 0, 1, 0.935])
     fig.savefig(output_path, dpi=600)
+    fig.savefig(os.path.splitext(output_path)[0] + ".pdf")
     return os.path.abspath(output_path)
 
 
@@ -1484,6 +1485,7 @@ def plot_confusion_matrices(
     )
     fig.tight_layout(rect=[0.01, 0.09, 0.99, 0.94])
     fig.savefig(output_path, dpi=600)
+    fig.savefig(os.path.splitext(output_path)[0] + ".pdf")
     return os.path.abspath(output_path)
 
 
